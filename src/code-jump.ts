@@ -10,6 +10,11 @@ export function isCodeExtractFile(filepath: string): boolean {
   return /[/\\]code-extract[/\\][^/\\]+[/\\]lib\.typ$/.test(filepath);
 }
 
+export function isCorrectionCodeFile(source: string): boolean {
+  const stem = path.posix.basename(source).replace(/\.[^.]+$/, '');
+  return /(?:^|[-_])(cor|corrige|corrigé)$/i.test(stem);
+}
+
 const normalizeLine = (line: string) => line.trim().replace(/\s+/g, ' ');
 
 function lineScore(candidate: string, query: string): number {
@@ -30,14 +35,15 @@ export function matchCodeLocation(
   if (!target) return undefined;
   const before = (context.before ?? []).map(normalizeLine).filter(Boolean);
   const after = (context.after ?? []).map(normalizeLine).filter(Boolean);
-  let best: { source: string; line: number; score: number } | undefined;
+  let best: { source: string; line: number; score: number; sameDir: number; enonce: number } | undefined;
   for (const file of files) {
     const lines = file.text.split(/\r?\n/).map(normalizeLine);
-    const dirBonus = preferredDir && path.posix.dirname(file.source) === preferredDir ? 5 : 0;
+    const sameDir = preferredDir && path.posix.dirname(file.source) === preferredDir ? 1 : 0;
+    const enonce = isCorrectionCodeFile(file.source) ? 0 : 1;
     for (let i = 0; i < lines.length; i++) {
       const base = lineScore(lines[i], target);
       if (!base) continue;
-      let score = base + dirBonus;
+      let score = base;
       let k = i - 1;
       for (let b = before.length - 1; b >= 0; b--) {
         while (k >= 0 && !lines[k]) k--;
@@ -56,7 +62,11 @@ export function matchCodeLocation(
         else if (match > 0) score += 15;
         m++;
       }
-      if (!best || score > best.score) best = { source: file.source, line: i, score };
+      const better = !best
+        || score > best.score
+        || (score === best.score && sameDir > best.sameDir)
+        || (score === best.score && sameDir === best.sameDir && enonce > best.enonce);
+      if (better) best = { source: file.source, line: i, score, sameDir, enonce };
     }
   }
   return best ? { source: best.source, line: best.line } : undefined;

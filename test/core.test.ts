@@ -743,6 +743,13 @@ test('saut vers le code : reconnaissance de code-extract, correspondance de lign
   assert.deepEqual(matchCodeLocation(files, { line: '  | Feuille b -> Feuille (not b)', before: ['let rec non = function'], after: ['| Noeud (i, g, d) -> Noeud (i, non g, non d)'] }), { source: files[0].source, line: 5 });
   assert.deepEqual(matchCodeLocation(files, { line: '| Var of int', before: ['type formule =', '| Top | Bot'], after: ['| Non of formule'] }, 'chapitres/logique/exercices/arbres-decision'), { source: files[1].source, line: 2 });
   assert.equal(matchCodeLocation(files, { line: '   ' }), undefined);
+  // Même bloc présent dans l'énoncé et le corrigé (triés avec -cor en premier) : préférer l'énoncé.
+  const tpFiles = [
+    { source: 'chapitres/logique/tp/tp-inference-type/tp-inference-type-cor.ml', text: 'type expr =\n  | Var of string\n\nlet rec inferer env = function\n  | Var x -> List.assoc x env\n' },
+    { source: 'chapitres/logique/tp/tp-inference-type/tp-inference-type.ml', text: 'type expr =\n  | Var of string\n\nlet rec inferer env _ = failwith "TODO"\n' }
+  ];
+  assert.deepEqual(matchCodeLocation(tpFiles, { line: '  | Var of string', before: ['type expr ='], after: [] }, 'chapitres/logique/tp/tp-inference-type'), { source: tpFiles[1].source, line: 1 });
+  assert.deepEqual(matchCodeLocation(tpFiles, { line: '  | Var x -> List.assoc x env', before: ['let rec inferer env = function'], after: [] }, 'chapitres/logique/tp/tp-inference-type'), { source: tpFiles[0].source, line: 4 });
 });
 
 test('pont Tinymist : extraction du contexte de clic sur une grille à deux colonnes', () => {
