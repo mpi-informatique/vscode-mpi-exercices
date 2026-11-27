@@ -63,10 +63,10 @@ Par exemple, `²theoreme-titre` insère `#theoreme([Titre])[…]`. Le titre affi
 
 | Autre préfixe | Contenu inséré |
 | --- | --- |
-| `²sequent` | `#sequent(($A → B, A$, $B$))` : séquent lié au prouveur ; importer depuis le module `logique` de `/load.typ` |
+| `²sequent` | `#sequent(($A → B, A$, $B$))` affiche un séquent lié au prouveur avec l’icône de lien externe. Importer depuis le module `logique` de `/load.typ`. |
 | `²rappel-regles` | `#rappel-regles(selection: (...), classique: false)` répartit les règles de déduction naturelle sur la largeur disponible. Importer `rappel-regles` et `regles` depuis `logique`. |
 | `²lien` | `#lien("…")[…]` avec autocomplétion des ressources publiques |
-| `²telecharger` | `#telecharger("url")[…]` : fichier à télécharger avec un petit symbole ; importer depuis `/load.typ` |
+| `²telecharger` | `#telecharger("url")[…]` affiche un lien de téléchargement avec l’icône de lien externe. Importer depuis `/load.typ`. |
 | `²commentaire` | `#commentaire[…]` : commentaire visible en gris précédé de `//` ; importer depuis `theoremes` |
 | `²substituer` | `substituer(φ, x, ψ)` en mode mathématique : $φ[x := ψ]$ ; importer `substituer` depuis `/load.typ` |
 | `²methode` | `#methode[…]` : méthode sans numéro avec double barre latérale ; importer depuis `theoremes` |
