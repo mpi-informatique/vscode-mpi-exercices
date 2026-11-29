@@ -10,7 +10,8 @@ import { bridge } from './preview-bridge';
 import { errorStatus } from './errors';
 import { identify } from './documents';
 import { copyInputs } from './copy-inputs';
-import { environment } from './environment';
+import { bilanInputs } from './bilan-inputs';
+import { environment, runPython } from './environment';
 import { copyPreviewSource } from './typst';
 import { isCodeExtractFile } from './code-files';
 
@@ -32,8 +33,9 @@ export async function start(bank: Bank, source: string, variant: Variant, option
   const document = await vscode.workspace.openTextDocument(vscode.Uri.file(path.join(bank.root, source)));
   const info = identify(document.getText(), source);
   const args = previewArguments(bank.root, source, variant, info?.direct, info?.type);
-  // Les aperçus des copies utilisent les mêmes statistiques que les exports.
+  // Les aperçus des copies et bilans utilisent les mêmes entrées que les exports.
   if (info?.type === 'copie') args.splice(args.length - 1, 0, ...await copyInputs(document.uri.fsPath));
+  if (info?.type === 'bilan') args.splice(args.length - 1, 0, ...await bilanInputs(bank.root, source, document.getText(), (pyArgs, signal) => runPython(bank, pyArgs, signal), options.signal));
   const settings = { rootPath: bank.root, typstExtraArgs: args.slice(0, -1), exportPdf: 'never',
     preview: { refresh: 'onType', invertColors: JSON.stringify({ rest: dark ? 'always' : 'never', image: 'never' }) }, customizedShowDocument: true };
   const env = await environment(bank);

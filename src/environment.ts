@@ -46,6 +46,20 @@ export function buildCommand(bank: Bank, targets: string[]) {
   return executionCommand(mode, flake, nix, python, targets);
 }
 
+export function pythonCommand(bank: Bank, args: string[]): { command: string; args: string[] } {
+  const { mode, flake, nix, python } = configuration(bank);
+  return mode === 'nix' || (mode === 'auto' && flake)
+    ? { command: nix, args: ['develop', '.', '-c', python, ...args] }
+    : { command: python, args };
+}
+
+export async function runPython(bank: Bank, args: string[], signal?: AbortSignal): Promise<string> {
+  if (!vscode.workspace.isTrusted) throw new Error('Autoriser cet espace de travail pour exécuter Python.');
+  const { command, args: fullArgs } = pythonCommand(bank, args);
+  const { stdout } = await execute(command, fullArgs, { cwd: bank.root, timeout: 240_000, maxBuffer: 20_000_000, signal });
+  return stdout;
+}
+
 // Fournir aux aperçus et à la création les mêmes packages que les exports Python.
 // Réutiliser le résultat jusqu’à un changement des sources, du verrou ou des réglages.
 export async function environment(bank: Bank): Promise<NodeJS.ProcessEnv> {

@@ -1,5 +1,21 @@
 export * from '@mpi-informatique/exercices-core';
-import { compilationInputs, pdfFilename as exercisePdfFilename, safeSource, type Variant } from '@mpi-informatique/exercices-core';
+import {
+  availableVariants as coreAvailableVariants,
+  compilationInputs,
+  pdfFilename as exercisePdfFilename,
+  safeSource,
+  variantLabels as coreVariantLabels,
+  type Variant,
+} from '@mpi-informatique/exercices-core';
+
+export function availableVariants(documentType?: string): Variant[] {
+  return documentType === 'bilan' ? ['enonce'] : coreAvailableVariants(documentType);
+}
+
+export function variantLabels(documentType?: string): Record<Variant, string> {
+  if (documentType === 'bilan') return { enonce: 'Bilan', corrige: '', presentation: '' };
+  return coreVariantLabels(documentType);
+}
 
 export function pdfFilename(source: string, variant: Variant, documentType?: string): string {
   safeSource(source);
@@ -9,6 +25,7 @@ export function pdfFilename(source: string, variant: Variant, documentType?: str
 export function pdfTarget(source: string, variant: Variant, _copy = false, documentType?: string): string {
   safeSource(source);
   const stem = source.slice(0, -4);
+  if (documentType === 'bilan') return `build/${stem}.pdf`;
   const filename = pdfFilename(source, variant, documentType);
   return `build/${stem}/${filename}`;
 }

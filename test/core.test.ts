@@ -1,8 +1,8 @@
 import { test } from 'node:test';
 import { searchPriority } from '../src/search-order';
 import assert from 'node:assert/strict';
-import { identify } from '../src/documents';
-import { Exercise, executionCommand, matches, parseCatalogue, parseDiagnostics, pdfTarget, pdfFilename, previewArguments, variantLabels } from '../src/core';
+import { identify, typeLabel } from '../src/documents';
+import { Exercise, availableVariants, executionCommand, matches, parseCatalogue, parseDiagnostics, pdfTarget, pdfFilename, previewArguments, variantLabels } from '../src/core';
 import { copyQuestions, exerciseFromTemplate, sheetFromTemplate, outline, vocabulary, mask } from '../src/typst';
 import { hierarchy, isFolder } from '../src/tree';
 import { sheetList, editSheet, sourceMetadata } from '../src/sheet-model';
@@ -14,6 +14,7 @@ import { EnvironmentCache } from '../src/environment-cache';
 import { Preparation } from '../src/preparation';
 import { bankCandidates } from '../src/discovery';
 import { copyDirectory, copyInputs } from '../src/copy-inputs';
+import { bilanInputs, bilanRevision, bilanYearDir, disposeBilanInputs } from '../src/bilan-inputs';
 import { copyScans } from '../src/copy-scans';
 import { copySubject } from '../src/copy-subject';
 import { isCodeExtractFile, matchCodeLocation } from '../src/code-jump';
@@ -223,6 +224,47 @@ test('copies : lire les CSV du DS, gérer le BOM et les fichiers absents', async
     await mkdir(path.join(temporary, 'notes.csv'));
     await assert.rejects(copyInputs(source), /EISDIR/);
   } finally { await rm(temporary, { recursive: true, force: true }); }
+});
+
+test('bilans : identification, variantes, cible PDF et entrées mises en cache', async () => {
+  const rev = '7b7f44ca462ab6e82fe168b05ac9cba48a1ef749';
+  const text = `#import "/lib/bilan.typ": bilan\n#let devoir = (revision-notes: "${rev}")\n#if sys.inputs.at("configuration", default: "false") != "true" [\n  #bilan((c1,), devoir: devoir)\n]`;
+  assert.deepEqual(identify(text, 'corrections/2026/ds/ds2/bilan.typ'), { kind: 'document', type: 'bilan', direct: true });
+  for (const masked of ['// #bilan(())', '/* #bilan(()) */', '`#bilan(())`', '#let s = "#bilan(())"']) assert.equal(identify(masked), undefined);
+  assert.equal(typeLabel('bilan'), 'Bilan');
+  assert.deepEqual(availableVariants('bilan'), ['enonce']);
+  assert.deepEqual(variantLabels('bilan'), { enonce: 'Bilan', corrige: '', presentation: '' });
+  assert.equal(pdfTarget('corrections/2026/ds/ds2/bilan.typ', 'enonce', false, 'bilan'), 'build/corrections/2026/ds/ds2/bilan.pdf');
+  assert.equal(bilanRevision(text), rev);
+  assert.equal(bilanRevision(`// revision-notes: "${rev}"\n#let devoir = (revision-notes: none)`), undefined);
+  const root = await mkdtemp(path.join(tmpdir(), 'mpi-bilan-inputs-'));
+  try {
+    const source = 'corrections/2026/ds/ds2/bilan.typ';
+    assert.equal(bilanYearDir(root, source), path.join(root, 'corrections/2026'));
+    assert.equal(bilanYearDir(root, 'templates/bilan.typ'), undefined);
+    let calls = 0;
+    const run = async () => { calls++; return JSON.stringify({ 'notes-reference': '{"copies":[]}', mp2i: '[{"moyenne":12}]' }); };
+    assert.deepEqual(await bilanInputs(root, source, '#bilan(())', run), []);
+    assert.equal(calls, 0);
+    await mkdir(path.join(root, 'scripts'), { recursive: true });
+    await mkdir(path.join(root, 'corrections/2026'), { recursive: true });
+    await writeFile(path.join(root, 'scripts/reference.py'), '');
+    await writeFile(path.join(root, 'scripts/mp2i.py'), '');
+    await writeFile(path.join(root, 'corrections/2026/notes-mp2i.ods'), 'ods');
+    await writeFile(path.join(root, 'corrections/2026/liste-classe.csv'), 'MPI;Nom;Prenom\n');
+    const first = await bilanInputs(root, source, text, run);
+    assert.deepEqual(first, ['--input', 'notes-reference={"copies":[]}', '--input', 'mp2i=[{"moyenne":12}]']);
+    assert.equal(calls, 1);
+    const second = await bilanInputs(root, source, text, run);
+    assert.deepEqual(second, first);
+    assert.equal(calls, 1);
+    disposeBilanInputs();
+    await bilanInputs(root, source, text, run);
+    assert.equal(calls, 2);
+  } finally {
+    disposeBilanInputs();
+    await rm(root, { recursive: true, force: true });
+  }
 });
 
 test('copies : retrouver le scan préparé, y compris issu des TIFF, et respecter une source PDF explicite', async () => {

@@ -177,7 +177,7 @@ export class Previews implements vscode.Disposable {
         if (vscode.workspace.textDocuments.some(doc => doc.isDirty && doc.uri.fsPath.startsWith(bank.root + path.sep))) throw new Error('Sans Tinymist, enregistrez les fichiers de la banque pour actualiser l’aperçu PDF.');
         await post({ type: 'status', message: 'Compilation du PDF…' });
         const target = pdfTarget(source, value, documentType === 'copie', documentType);
-        await this.fallback.run(bank, ['c', source]);
+        await this.fallback.run(bank, documentType === 'bilan' ? ['bilans'] : ['c', source]);
         pdfs.set(value, (await readFile(path.join(bank.root, target))).toString('base64'));
       }
       if (preview.native && !sessions.has(value)) {

@@ -19,6 +19,7 @@ import { RecentSources, searchPicker } from './search';
 import { errorStatus } from './errors';
 import { mask } from './typst';
 import { disposeEnvironments } from './environment';
+import { disposeBilanInputs } from './bilan-inputs';
 import { bankCandidates } from './discovery';
 import { CodeLinks, openAssociatedCode } from './code-files';
 import { LinkCompletion } from './link-completion';
@@ -38,7 +39,7 @@ export async function activate(context: vscode.ExtensionContext) {
   }));
   const runner = new Runner();
   const recentSources = new RecentSources(context.workspaceState);
-  context.subscriptions.push(recentSources, { dispose: disposeEnvironments });
+  context.subscriptions.push(recentSources, { dispose: () => { disposeEnvironments(); disposeBilanInputs(); } });
   const library = new Browser('exercices', context.workspaceState);
   const sheets = new Browser('documents', context.workspaceState);
   const browsers = [library, sheets];
@@ -246,7 +247,7 @@ export async function activate(context: vscode.ExtensionContext) {
       return;
     }
     const target = pdfTarget(preview.source, variant, preview.documentType === 'copie', preview.documentType);
-    await compile(preview);
+    await compile(preview, preview.documentType === 'bilan' ? ['bilans'] : ['c', preview.source]);
     const from = vscode.Uri.file(path.join(preview.bank.root, target));
     if (from.toString() !== destination.toString()) await vscode.workspace.fs.copy(from, destination, { overwrite: true });
   }
@@ -335,7 +336,7 @@ export async function activate(context: vscode.ExtensionContext) {
     const source = await chooseSource(argument);
     if (source) await exportPdf(source, variant);
   });
-  register('compileBoth', async (argument?: BrowserNode | vscode.Uri) => { const source = await chooseSource(argument); if (source) await compile(source); });
+  register('compileBoth', async (argument?: BrowserNode | vscode.Uri) => { const source = await chooseSource(argument); if (source) await compile(source, source.documentType === 'bilan' ? ['bilans'] : ['c', source.source]); });
   register('output', () => runner.output.show(true));
   register('sync', () => previews.sync());
   register('goToQuestion', async (number?: string) => {

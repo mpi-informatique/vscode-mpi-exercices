@@ -174,7 +174,16 @@ export async function run(api: any, extension: vscode.Extension<any>): Promise<v
     const initial = preview.sessions.get('enonce');
     await writeFile(path.join(temporary, 'corrections/2026/ds/test/notes.csv'), notes.join('\n') + '\n');
     await until(() => preview.sessions.get('enonce') !== initial && !!preview.sessions.get('enonce'), 'Statistiques CSV rechargées dans Tinymist');
-    console.log('Corrections : découverte, modèle, notes, exports et scan voisin rendu avec pagination vérifiés.');
+    const completeCopy = 'corrections/2026/ds/test/copies/complete.typ';
+    await writeFile(path.join(temporary, completeCopy), template);
+    const bilanSource = 'corrections/2026/ds/test/bilan.typ';
+    await writeFile(path.join(temporary, bilanSource), `#import "/lib/bilan.typ": bilan\n#let devoir = (titre: "DS test", date: none, sujet: none, notation: (moyenne: 12.5, ecart-type: 3.5))\n#metadata(devoir) <devoir-configuration>\n#if sys.inputs.at("configuration", default: "false") != "true" [\n  #import "copies/complete.typ" as c1\n  #bilan((c1,), devoir: devoir)\n]\n`);
+    const bilanPreview = await previews.open(project, bilanSource, 'enonce');
+    assert.ok(bilanPreview.native && bilanPreview.documentType === 'bilan');
+    const bilanPdf = await bilanPreview.sessions.get('enonce')!.exportPdf();
+    assert.ok(bilanPdf.length > 0 && Buffer.from(bilanPdf).subarray(0, 5).toString() === '%PDF-', 'Le bilan se compile et s’exporte en PDF via F5');
+    bilanPreview.panel.dispose();
+    console.log('Corrections : découverte, modèle, notes, exports, bilan et scan voisin rendu avec pagination vérifiés.');
   } finally {
     if (previousMode === undefined) delete process.env.EXERCICES_MODE;
     else process.env.EXERCICES_MODE = previousMode;
