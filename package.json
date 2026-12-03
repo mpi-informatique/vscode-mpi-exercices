@@ -608,6 +608,17 @@
           "scope": "resource",
           "description": "Thème des pages : suivre VS Code, clair ou sombre. Les images conservent leurs couleurs."
         },
+        "mpiExercices.previewMode": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "tinymist",
+            "pdf"
+          ],
+          "default": "auto",
+          "scope": "window",
+          "description": "Aperçu : Tinymist (rapide, nécessite l'accès aux ports locaux) ou PDF compilé (fonctionne en tunnel/navigateur). « auto » choisit le PDF en session distante."
+        },
         "mpiExercices.bankPath": {
           "type": "string",
           "default": "",

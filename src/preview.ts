@@ -50,6 +50,7 @@ export class Previews implements vscode.Disposable {
     }), vscode.window.onDidChangeActiveColorTheme(() => { this.clearPreparation(); this.restart(); }),
     vscode.workspace.onDidChangeConfiguration(event => {
       if (event.affectsConfiguration('mpiExercices') || event.affectsConfiguration('tinymist.serverPath')) this.clearPreparation();
+      if (event.affectsConfiguration('mpiExercices.previewMode')) void vscode.window.showInformationMessage('Fermez et rouvrez l’aperçu pour appliquer le mode choisi.');
       if (event.affectsConfiguration('mpiExercices.previewTheme')) this.restart();
     }),
     vscode.workspace.onDidSaveTextDocument(doc => { for (const preview of this.entries.values()) if (!preview.native && doc.uri.fsPath.startsWith(preview.bank.root + path.sep)) void preview.restart().catch(this.report); }));
@@ -76,6 +77,13 @@ export class Previews implements vscode.Disposable {
     return JSON.stringify([bank.root, source, documentType, config.get('execution'), config.get('nixPath'), config.get('pythonPath'), config.get('previewTheme'), vscode.window.activeColorTheme.kind, vscode.workspace.getConfiguration('tinymist', bank.scope).get('serverPath')]);
   }
 
+  // Tinymist's preview needs the browser to reach 127.0.0.1 ports of the extension host, which fails over tunnels.
+  private useTinymist(): boolean {
+    if (!this.hasTinymist()) return false;
+    const mode = vscode.workspace.getConfiguration('mpiExercices').get<string>('previewMode', 'auto');
+    return mode === 'tinymist' || (mode === 'auto' && !vscode.env.remoteName);
+  }
+
   clearPreparation(): void { this.preparationEpoch++; this.prepared.clear(); }
 
   async refreshLibrary(): Promise<void> {
@@ -84,7 +92,7 @@ export class Previews implements vscode.Disposable {
   }
 
   async prepare(bank: Bank, source: string): Promise<void> {
-    if (this.disposed || !this.hasTinymist() || !vscode.workspace.isTrusted) return;
+    if (this.disposed || !this.useTinymist() || !vscode.workspace.isTrusted) return;
     const current = this.entries.get(`${bank.root}/${source}`);
     if (current && (!current.native || current.dark !== undefined)) return;
     const epoch = ++this.preparationEpoch;
@@ -206,7 +214,7 @@ export class Previews implements vscode.Disposable {
     };
     const scan = documentType === 'copie' ? new ScanPreview(bank, source, this.context.workspaceState, post, () => disposed) : undefined;
     const preview: Preview = {
-      bank, source, documentType, variant, panel, sessions, native: this.hasTinymist(), jumps: this.hasTinymist(),
+      bank, source, documentType, variant, panel, sessions, native: this.useTinymist(), jumps: this.useTinymist(),
       showScan: async () => { await scan?.show(); },
       toggleJumps: async () => { preview.jumps = preview.native && !preview.jumps; await describe(); },
       toggleTheme: async () => { preview.dark = !isDark(); if (preview.native) await preview.restart(); else await describe(); },

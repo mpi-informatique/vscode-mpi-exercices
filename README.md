@@ -146,6 +146,7 @@ La barre d'outils indique la page courante et le nombre total de pages, avec Tin
 | `mpiExercices.pythonPath` | Exécutable Python dans l'environnement choisi, `python3` par défaut. |
 | `mpiExercices.nixPath` | Exécutable Nix. Les installations standard macOS sont détectées. |
 | `mpiExercices.previewTheme` | `auto`, `light` ou `dark`. |
+| `mpiExercices.previewMode` | `auto`, `tinymist` ou `pdf`. `auto` utilise le PDF compilé en session distante (tunnel, navigateur), où l'aperçu Tinymist n'est pas joignable. |
 
 ## Développement
 
