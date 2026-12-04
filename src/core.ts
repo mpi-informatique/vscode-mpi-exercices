@@ -8,12 +8,12 @@ import {
   type Variant,
 } from '@mpi-informatique/exercices-core';
 
-export function availableVariants(documentType?: string): Variant[] {
-  return documentType === 'bilan' ? ['enonce'] : coreAvailableVariants(documentType);
+export function availableVariants(documentType?: string, competences = false): Variant[] {
+  return documentType === 'bilan' ? ['enonce'] : coreAvailableVariants(documentType, competences);
 }
 
 export function variantLabels(documentType?: string): Record<Variant, string> {
-  if (documentType === 'bilan') return { enonce: 'Bilan', corrige: '', presentation: '' };
+  if (documentType === 'bilan') return { enonce: 'Bilan', corrige: '', presentation: '', competences: '' };
   return coreVariantLabels(documentType);
 }
 

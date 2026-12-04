@@ -123,7 +123,7 @@ F5, F6 et F7 fonctionnent aussi lorsque le lecteur PDF ou l’aperçu Tinymist a
 
 Sur Mac, Fn peut être nécessaire. Échap ou **×** efface les filtres actifs du panneau. **Tout replier** et **Basculer dossiers / liste** sont dans **…**.
 
-Pour un fichier utilisant `#show: cours-et-presentation.with(...)`, **F5** compile et affiche le cours, **F6** le cours corrigé et **F7** la présentation. Les boutons de l'aperçu deviennent **Cours**, **Cours corrigé** et **Présentation**. **Maj+F5** et **Maj+F6** exportent le cours et son corrigé, et le bouton d'export de la présentation produit le PDF des diapositives. Ces fichiers sont nommés `cours-kleene.pdf`, `cours-kleene-cor.pdf` et `presentation-kleene.pdf` pour une source `cours-kleene.typ`.
+Pour un fichier utilisant `#show: cours-et-presentation.with(...)`, **F5** compile et affiche le cours, **F6** le cours corrigé et **F7** la présentation. Les boutons de l'aperçu deviennent **Cours**, **Cours corrigé** et **Présentation**, auxquels s'ajoute **Compétences** lorsque le cours déclare `competences:`. **Maj+F5** et **Maj+F6** exportent le cours et son corrigé, et le bouton d'export de la présentation ou des compétences produit le PDF correspondant. Ces fichiers sont nommés `cours-kleene.pdf`, `cours-kleene-cor.pdf`, `presentation-kleene.pdf` et `competences-kleene.pdf` pour une source `cours-kleene.typ`.
 
 ## Compilation et aperçu
 

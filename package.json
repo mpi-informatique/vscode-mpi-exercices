@@ -176,6 +176,11 @@
         "category": "Exercices MPI"
       },
       {
+        "command": "mpiExercices.competences",
+        "title": "Voir les compétences",
+        "category": "Exercices MPI"
+      },
+      {
         "command": "mpiExercices.currentScan",
         "title": "Afficher le scan à côté",
         "category": "Exercices MPI",

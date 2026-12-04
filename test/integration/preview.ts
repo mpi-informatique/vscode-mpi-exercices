@@ -189,8 +189,13 @@ export async function run(api: any, extension: vscode.Extension<any>): Promise<v
     assert.equal(previews.entries.size, 0);
     const courseSource = 'support.typ';
     const courseUri = vscode.Uri.file(path.join(temporary, courseSource));
-    await writeFile(courseUri.fsPath, `#import "/load.typ": cours-et-presentation, article-only, slides-only, solution
-#show: cours-et-presentation.with(titre: "Support fictif")
+    await writeFile(courseUri.fsPath, `#import "/load.typ": cours-et-presentation, article-only, slides-only, solution, competence, competences-cours
+#let competences = competences-cours(
+  titre: "Support fictif",
+  cours: "support",
+  competence("demo-comp", [Repère de compétence])[Détail de compétence.],
+)
+#show: cours-et-presentation.with(titre: "Support fictif", competences: competences)
 = Partie commune
 == Contenu commun
 Un contenu partagé entre les deux formats.
@@ -210,23 +215,27 @@ Une solution réservée à la présentation.]
     assert.equal(coursePreview.documentType, 'cours-presentation');
     assert.match(coursePreview.panel.webview.html, />Cours<\/button>/);
     assert.match(coursePreview.panel.webview.html, />Présentation<\/button>/);
+    assert.match(coursePreview.panel.webview.html, />Compétences<\/button>/);
     const courseSession = coursePreview.sessions.get('enonce');
     for (const [variant, marker, excluded, format] of [
       ['enonce', 'Repère du cours', 'Repère de la présentation', 'cours'],
       ['corrige', 'Repère du cours', 'Repère de la présentation', 'cours'],
-      ['presentation', 'Repère de la présentation', 'Repère du cours', 'presentation']
+      ['presentation', 'Repère de la présentation', 'Repère du cours', 'presentation'],
+      ['competences', 'Repère de compétence', 'Repère du cours', 'competences']
     ] as const) {
       await coursePreview.select(variant);
       assert.equal(coursePreview.panel.title, `${format}-support${variant === 'corrige' ? '-cor' : ''}.pdf`);
-      let renderedOutline: unknown;
-      coursePreview.sessions.get(variant)!.connection.onNotification('tinymist/documentOutline', outline => { renderedOutline = outline; });
-      const edit = new vscode.WorkspaceEdit();
-      edit.insert(courseUri, courseEditor.document.positionAt(courseEditor.document.getText().length), '\n');
-      await vscode.workspace.applyEdit(edit);
-      await until(() => JSON.stringify(renderedOutline)?.includes(marker) ?? false, `${format} : contenu propre au format affiché`);
-      assert.ok(!JSON.stringify(renderedOutline).includes(excluded), `${format} : contenu de l'autre format absent`);
-      assert.equal(JSON.stringify(renderedOutline).includes('Réponse réservée'), variant === 'corrige', 'La solution est réservée au cours corrigé par défaut');
-      assert.equal(JSON.stringify(renderedOutline).includes('Réponse projetée'), variant === 'presentation', 'Une solution explicitement projetée reste réservée à la présentation');
+      if (variant !== 'competences') {
+        let renderedOutline: unknown;
+        coursePreview.sessions.get(variant)!.connection.onNotification('tinymist/documentOutline', outline => { renderedOutline = outline; });
+        const edit = new vscode.WorkspaceEdit();
+        edit.insert(courseUri, courseEditor.document.positionAt(courseEditor.document.getText().length), '\n');
+        await vscode.workspace.applyEdit(edit);
+        await until(() => JSON.stringify(renderedOutline)?.includes(marker) ?? false, `${format} : contenu propre au format affiché`);
+        assert.ok(!JSON.stringify(renderedOutline).includes(excluded), `${format} : contenu de l'autre format absent`);
+        assert.equal(JSON.stringify(renderedOutline).includes('Réponse réservée'), variant === 'corrige', 'La solution est réservée au cours corrigé par défaut');
+        assert.equal(JSON.stringify(renderedOutline).includes('Réponse projetée'), variant === 'presentation', 'Une solution explicitement projetée reste réservée à la présentation');
+      }
       const exportedText = await pdfText(await coursePreview.sessions.get(variant)!.exportPdf());
       assert.ok(exportedText.includes(marker) && !exportedText.includes(excluded), 'Le PDF exporté correspond au format affiché');
       assert.equal(exportedText.includes('Réponse réservée'), variant === 'corrige', 'Le PDF respecte la variante de corrigé');
@@ -249,14 +258,16 @@ Une solution réservée à la présentation.]
       await pdf.select('presentation');
       assert.equal(pdf.panel.title, 'presentation-support.pdf');
       await checkSlideNavigation(pdf);
-      for (const filename of ['cours-support.pdf', 'cours-support-cor.pdf', 'presentation-support.pdf']) assert.ok((await stat(path.join(temporary, 'build/support', filename))).size > 1000);
+      await pdf.select('competences');
+      assert.equal(pdf.panel.title, 'competences-support.pdf');
+      for (const filename of ['cours-support.pdf', 'cours-support-cor.pdf', 'presentation-support.pdf', 'competences-support.pdf']) assert.ok((await stat(path.join(temporary, 'build/support', filename))).size > 1000);
     } finally { courseFallback.dispose(); }
     vscode.workspace.updateWorkspaceFolders(vscode.workspace.workspaceFolders!.length, 0, { uri: previewBank.scope, name: previewBank.name });
     await until(async () => {
       try { return (await api.revealSheet(courseSource)).bank.root === temporary; }
       catch { return false; }
     }, 'Le support cours/présentation est découvert');
-    for (const [command, filename] of [['enonce', 'cours-support.pdf'], ['corrige', 'cours-support-cor.pdf'], ['presentation', 'presentation-support.pdf']]) {
+    for (const [command, filename] of [['enonce', 'cours-support.pdf'], ['corrige', 'cours-support-cor.pdf'], ['presentation', 'presentation-support.pdf'], ['competences', 'competences-support.pdf']]) {
       await vscode.commands.executeCommand(`mpiExercices.${command}`, courseUri);
       assert.equal(api.previewCount(), 1, 'Les commandes F5/F6/F7 réutilisent le même panneau');
       assert.ok(vscode.window.tabGroups.all.some(group => group.tabs.some(tab => tab.label === filename)), `La commande ${command} affiche ${filename}`);

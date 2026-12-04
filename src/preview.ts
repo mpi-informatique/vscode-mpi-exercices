@@ -72,9 +72,9 @@ export class Previews implements vscode.Disposable {
     packages.onDidDelete(invalidatePackages);
     this.subscriptions.push(statistics, packages);
   }
-  private preparationKey(bank: Bank, source: string, documentType?: string): string {
+  private preparationKey(bank: Bank, source: string, documentType?: string, competences = false): string {
     const config = vscode.workspace.getConfiguration('mpiExercices', bank.scope);
-    return JSON.stringify([bank.root, source, documentType, config.get('execution'), config.get('nixPath'), config.get('pythonPath'), config.get('previewTheme'), vscode.window.activeColorTheme.kind, vscode.workspace.getConfiguration('tinymist', bank.scope).get('serverPath')]);
+    return JSON.stringify([bank.root, source, documentType, competences, config.get('execution'), config.get('nixPath'), config.get('pythonPath'), config.get('previewTheme'), vscode.window.activeColorTheme.kind, vscode.workspace.getConfiguration('tinymist', bank.scope).get('serverPath')]);
   }
 
   // Tinymist's preview needs the browser to reach 127.0.0.1 ports of the extension host, which fails over tunnels.
@@ -100,9 +100,9 @@ export class Previews implements vscode.Disposable {
     if (this.disposed || epoch !== this.preparationEpoch || this.entries.get(`${bank.root}/${source}`) !== current) return;
     const info = identify(document.getText(), source);
     if (!info) { this.prepared.clear(); return; }
-    const variants = availableVariants(info.type).filter(variant => !current || (variant !== current.variant && !current.sessions.has(variant)));
+    const variants = availableVariants(info.type, info.competences).filter(variant => !current || (variant !== current.variant && !current.sessions.has(variant)));
     if (!variants.length) return;
-    await this.prepared.warm(this.preparationKey(bank, source, info.type), variants,
+    await this.prepared.warm(this.preparationKey(bank, source, info.type, info.competences), variants,
       (variant, signal) => this.startTinymist(bank, source, variant as Variant, { signal, background: true, canJump: () => false }),
       error => { if (!this.disposed) this.fallback.output.appendLine(`Préparation de Tinymist [${source}] : ${error}`); });
   }
@@ -134,9 +134,11 @@ export class Previews implements vscode.Disposable {
     const document = await vscode.workspace.openTextDocument(vscode.Uri.file(path.join(bank.root, source)));
     const existing = this.entries.get(key);
     if (existing) { existing.panel.reveal(undefined, true); await existing.select(variant); return existing; }
-    const documentType = identify(document.getText(), source)?.type;
+    const info = identify(document.getText(), source);
+    const documentType = info?.type;
+    const competences = Boolean(info?.competences);
     const labels = variantLabels(documentType);
-    const variants = availableVariants(documentType);
+    const variants = availableVariants(documentType, competences);
     if (!variants.includes(variant)) variant = variants[0];
     const panel = vscode.window.createWebviewPanel('mpiExercices.pdf', pdfFilename(source, variant, documentType), { viewColumn: vscode.ViewColumn.Beside, preserveFocus: true }, {
       enableScripts: true, retainContextWhenHidden: true, localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'viewer'), vscode.Uri.joinPath(this.context.extensionUri, 'dist', 'pdfjs')]
@@ -194,7 +196,7 @@ export class Previews implements vscode.Disposable {
           onCodeJump: async () => openCodeAtClick({ bank, source }, await takeClickContext()),
           onError: message => { errors.set(value, message); if (ready && !disposed && preview.variant === value) void post({ type: 'compileError', message }); }
         };
-        let session = preview.dark === undefined ? await this.prepared.take(this.preparationKey(bank, source, documentType), value) : undefined;
+        let session = preview.dark === undefined ? await this.prepared.take(this.preparationKey(bank, source, documentType, competences), value) : undefined;
         if (session && !session.alive) { session.dispose(); session = undefined; }
         session ??= await this.startTinymist(bank, source, value, options);
         session.attach(options);
@@ -221,7 +223,7 @@ export class Previews implements vscode.Disposable {
       select: value => enqueue(() => select(value)),
       restart: () => enqueue(async () => {
         if (disposed) return;
-        this.prepared.clear(this.preparationKey(bank, source, documentType));
+        this.prepared.clear(this.preparationKey(bank, source, documentType, competences));
         await post({ type: 'reset' });
         pdfs.clear();
         errors.clear();
@@ -254,7 +256,7 @@ export class Previews implements vscode.Disposable {
       } catch (error) { if (!disposed) { this.report(error); await post({ type: 'status', message: String(error) }); } }
     });
     panel.onDidDispose(() => {
-      this.prepared.clear(this.preparationKey(bank, source, documentType));
+      this.prepared.clear(this.preparationKey(bank, source, documentType, competences));
       disposed = true; listener.dispose(); this.entries.delete(key);
       for (const session of sessions.values()) void tinymist.stop(session).catch(() => undefined);
       sessions.clear();

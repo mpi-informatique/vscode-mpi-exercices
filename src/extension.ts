@@ -288,7 +288,7 @@ export async function activate(context: vscode.ExtensionContext) {
     const key = chosen.key;
     const metadata = browser.entries.flatMap(item => item.ex ? [item.ex] : item.metadata ?? []);
     const types = [...Object.keys(typeLabels), ...browser.entries.flatMap(item => item.documentType ?? []), ...(await Promise.all(banks.map(documentTemplates))).flat().map(template => template.type)];
-    const values = key === 'type' ? [...new Set(types)] : key === 'difficulteMax' ? ['1', '2', '3', '4', '5'] : [...new Set(metadata.flatMap(ex => key === 'concours' ? ex.concours?.nom ? [ex.concours.nom] : [] : ex[key]))].sort((a, b) => a.localeCompare(b, 'fr'));
+    const values = key === 'type' ? [...new Set(types)] : key === 'difficulteMax' ? ['1', '2', '3', '4', '5'] : [...new Set(metadata.flatMap(ex => key === 'concours' ? ex.concours?.nom ? [ex.concours.nom] : [] : ex[key] ?? []))].sort((a, b) => a.localeCompare(b, 'fr'));
     const value = await vscode.window.showQuickPick([{ label: 'Tous / toutes', value: '' }, ...values.map(value => ({ label: key === 'type' ? typeLabel(value) : value, value }))], { title: chosen.label }); if (!value) return;
     if (!value.value) delete browser.filters[key]; else if (key === 'difficulteMax') browser.filters.difficulteMax = +value.value; else browser.filters[key] = value.value;
     update();
@@ -331,7 +331,7 @@ export async function activate(context: vscode.ExtensionContext) {
       if (source) await previews.showScan(source.bank, source.source);
     }
   });
-  for (const variant of ['enonce', 'corrige', 'presentation'] as const) register(variant, async (argument?: BrowserNode | vscode.Uri) => { const source = await chooseSource(argument); if (source) await previews.open(source.bank, source.source, variant); });
+  for (const variant of ['enonce', 'corrige', 'presentation', 'competences'] as const) register(variant, async (argument?: BrowserNode | vscode.Uri) => { const source = await chooseSource(argument); if (source) await previews.open(source.bank, source.source, variant); });
   for (const variant of ['enonce', 'corrige'] as const) register('download' + (variant === 'corrige' ? 'Corrige' : 'Enonce'), async (argument?: BrowserNode | vscode.Uri) => {
     const source = await chooseSource(argument);
     if (source) await exportPdf(source, variant);

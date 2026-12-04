@@ -167,8 +167,14 @@ test('cours A4 : le type implicite permet la compilation et les variantes', () =
   const text = '#show: cours.with(titre: "Déduction naturelle", niveau: "MPI")';
   const kind = identify(text, 'todo/cours-deduction-naturelle/cours-deduction-naturelle.typ');
   assert.deepEqual(kind, { kind: 'document', type: 'cours', direct: true });
+  assert.deepEqual(identify('#show: cours.with(titre: "Déduction naturelle", competences: comp)'), { kind: 'document', type: 'cours', direct: true, competences: true });
+  assert.deepEqual(identify('#show: cours.with(titre: "Déduction naturelle", competences: none)'), { kind: 'document', type: 'cours', direct: true });
+  assert.deepEqual(identify('#show: feuille-competences.with(titre: "Compétences")'), { kind: 'document', type: 'competences', direct: true });
   assert.equal(sourceMetadata(text, 'cours-deduction-naturelle.typ').titre, 'Déduction naturelle');
-  assert.deepEqual(variantLabels(kind?.type), { enonce: 'Cours', corrige: 'Cours corrigé', presentation: '' });
+  assert.deepEqual(variantLabels(kind?.type), { enonce: 'Cours', corrige: 'Cours corrigé', presentation: '', competences: 'Compétences' });
+  assert.deepEqual(availableVariants('cours'), ['enonce', 'corrige']);
+  assert.deepEqual(availableVariants('cours', true), ['enonce', 'corrige', 'competences']);
+  assert.deepEqual(availableVariants('competences'), ['enonce']);
   for (const masked of ['// ' + text, '/* ' + text + ' */', '`' + text + '`', '#let texte = "#show: cours.with()"']) assert.equal(identify(masked), undefined);
 });
 
@@ -176,13 +182,17 @@ test('cours et présentation : reconnaissance, paramètres et sorties distinctes
   const source = 'chapitres/automates/support.typ';
   const text = '#show: cours-et-presentation.with(titre: "Automates")';
   assert.deepEqual(identify(text), { kind: 'document', type: 'cours-presentation', direct: true });
+  assert.deepEqual(identify('#show: cours-et-presentation.with(titre: "Automates", competences: comp)'), { kind: 'document', type: 'cours-presentation', direct: true, competences: true });
+  assert.deepEqual(identify('#show: cours-et-presentation.with(titre: "Automates", competences: none)'), { kind: 'document', type: 'cours-presentation', direct: true });
   assert.equal(identify('// ' + text), undefined);
   assert.equal(identify('`' + text + '`'), undefined);
   assert.equal(identify('/* ' + text + ' */'), undefined);
   const type = identify(text)!.type;
-  assert.deepEqual(variantLabels(type), { enonce: 'Cours', corrige: 'Cours corrigé', presentation: 'Présentation' });
-  assert.deepEqual(variantLabels('td'), { enonce: 'Énoncé', corrige: 'Corrigé', presentation: '' });
-  for (const [variant, format] of [['enonce', 'cours'], ['corrige', 'cours'], ['presentation', 'presentation']] as const) {
+  assert.deepEqual(availableVariants(type), ['enonce', 'corrige', 'presentation']);
+  assert.deepEqual(availableVariants(type, true), ['enonce', 'corrige', 'presentation', 'competences']);
+  assert.deepEqual(variantLabels(type), { enonce: 'Cours', corrige: 'Cours corrigé', presentation: 'Présentation', competences: 'Compétences' });
+  assert.deepEqual(variantLabels('td'), { enonce: 'Énoncé', corrige: 'Corrigé', presentation: '', competences: '' });
+  for (const [variant, format] of [['enonce', 'cours'], ['corrige', 'cours'], ['presentation', 'presentation'], ['competences', 'competences']] as const) {
     assert.deepEqual(previewArguments('/bank', source, variant, true, type), ['--root', '/bank', '--ignore-system-fonts', '--input', `format=${format}`, '--input', `corrige=${variant === 'corrige'}`, `/bank/${source}`]);
     assert.equal(pdfTarget(source, variant, false, type), `build/chapitres/automates/support/${format}-support${variant === 'corrige' ? '-cor' : ''}.pdf`);
     assert.equal(pdfFilename(source, variant, type), `${format}-support${variant === 'corrige' ? '-cor' : ''}.pdf`);
@@ -233,7 +243,7 @@ test('bilans : identification, variantes, cible PDF et entrées mises en cache',
   for (const masked of ['// #bilan(())', '/* #bilan(()) */', '`#bilan(())`', '#let s = "#bilan(())"']) assert.equal(identify(masked), undefined);
   assert.equal(typeLabel('bilan'), 'Bilan');
   assert.deepEqual(availableVariants('bilan'), ['enonce']);
-  assert.deepEqual(variantLabels('bilan'), { enonce: 'Bilan', corrige: '', presentation: '' });
+  assert.deepEqual(variantLabels('bilan'), { enonce: 'Bilan', corrige: '', presentation: '', competences: '' });
   assert.equal(pdfTarget('corrections/2026/ds/ds2/bilan.typ', 'enonce', false, 'bilan'), 'build/corrections/2026/ds/ds2/bilan.pdf');
   assert.equal(bilanRevision(text), rev);
   assert.equal(bilanRevision(`// revision-notes: "${rev}"\n#let devoir = (revision-notes: none)`), undefined);
@@ -320,7 +330,7 @@ test('création dans un dossier libre ou à la racine, sans traversée', () => {
 
 const exercise: Exercise = {
   titre: 'Automates et monoïdes', fichier: 'exercices/banque/langages/automates-monoides.typ',
-  chapitres: ['automates-finis'], algorithmes: [], structures: [], langages: ['OCaml'],
+  chapitres: ['automates-finis'], competences: [], algorithmes: [], structures: [], langages: ['OCaml'],
   niveaux: ['MPI'], difficulte: 4, duree: [1, 30], concours: { nom: 'ENS', annee: 2022, filiere: 'MP' }
 };
 const editableSheet = '#import "/exercices/a.typ": ex as a\n#import "../../exercices/b.typ": ex as b\n#import "/exercices/unused.typ": ex as unused\n#show: feuille.with(titre: "TD", exercices: (a, /* second */ b,),)\nTexte personnalisé.';
@@ -443,7 +453,7 @@ test('lecteur : raccourcis de variantes et début/fin depuis le PDF, la barre et
     body: {
       dataset: { channel: 'test' },
       classList: { toggle() {} },
-      querySelectorAll: () => ['enonce', 'corrige', 'presentation'].map(id => ({ id }))
+      querySelectorAll: () => ['enonce', 'corrige', 'presentation', 'competences'].map(id => ({ id }))
     },
     getElementById: (id: string) => { if (id === 'scan-pane') return null; if (!elements.has(id)) elements.set(id, element()); return elements.get(id); },
     createElement: element
@@ -464,6 +474,8 @@ test('lecteur : raccourcis de variantes et début/fin depuis le PDF, la barre et
   const flush = () => { while (queued.length) queued.shift()!(); };
   elements.get('presentation').onclick();
   assert.equal(messages.at(-1).type, 'presentation', 'La troisième variante est sélectionnable');
+  elements.get('competences').onclick();
+  assert.equal(messages.at(-1).type, 'competences', 'La variante compétences est sélectionnable');
   elements.get('save').onclick();
   assert.equal(messages.at(-1).type, 'save', 'Le bouton d’export transmet la demande à l’extension');
   const dispatch = (type: string, event: any) => listeners.get(type)?.forEach(listener => listener(event));
