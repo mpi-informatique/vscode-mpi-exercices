@@ -5,6 +5,7 @@ import { Bank } from './runner';
 import { Exercise, safeSource } from './core';
 import { identify } from './documents';
 import { editSheet, sheetList, sourceMetadata } from './sheet-model';
+import { readText } from './files';
 
 export interface SheetMember {
   bank: Bank; source: string; title: string; ex?: Exercise;
@@ -37,14 +38,13 @@ export class Sheets implements vscode.Disposable {
     if (location) this.current = location;
   }
   async members(bank: Bank, source: string): Promise<SheetMember[]> {
-    const doc = await vscode.workspace.openTextDocument(vscode.Uri.file(path.join(bank.root, source)));
-    const snapshot = doc.getText();
+    const snapshot = await readText(vscode.Uri.file(path.join(bank.root, source)));
     const list = sheetList(snapshot, source);
     return Promise.all(list.entries.map(async (entry, index) => {
       safeSource(entry.source);
       const ex = this.exercises().find(item => item.bank.root === bank.root && item.ex.fichier === entry.source)?.ex;
       let title = ex?.titre;
-      if (!title) { try { title = sourceMetadata((await vscode.workspace.openTextDocument(vscode.Uri.file(path.join(bank.root, entry.source)))).getText(), entry.source).titre; } catch { title = path.basename(entry.source, '.typ'); } }
+      if (!title) { try { title = sourceMetadata(await readText(vscode.Uri.file(path.join(bank.root, entry.source))), entry.source).titre; } catch { title = path.basename(entry.source, '.typ'); } }
       return { bank, source: entry.source, title, sheet: source, index, snapshot };
     }));
   }
@@ -53,8 +53,8 @@ export class Sheets implements vscode.Disposable {
   }
   async add(bank: Bank, source: string, sheet: string): Promise<void> {
     safeSource(source);
-    const document = await vscode.workspace.openTextDocument(vscode.Uri.file(path.join(bank.root, source)));
-    if (identify(document.getText(), source)?.kind !== 'exercice') throw new Error('Choisissez un exercice à ajouter.');
+    const text = await readText(vscode.Uri.file(path.join(bank.root, source)));
+    if (identify(text, source)?.kind !== 'exercice') throw new Error('Choisissez un exercice à ajouter.');
     await this.modify(bank, sheet, { add: source });
   }
   private async modify(bank: Bank, sheet: string, operation: Parameters<typeof editSheet>[2], snapshot?: string): Promise<void> {

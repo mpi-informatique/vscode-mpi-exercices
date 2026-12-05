@@ -5,12 +5,13 @@ import { Bank } from './runner';
 import { identify } from './documents';
 import { copyDirectory } from './copy-inputs';
 import { copyScans } from './copy-scans';
+import { readText } from './files';
 
 export async function chooseScan(bank: Bank, source: string, workspaceState: vscode.Memento): Promise<string | undefined> {
   const key = path.join(bank.root, source);
-  const document = await vscode.workspace.openTextDocument(vscode.Uri.file(key));
-  if (identify(document.getText(), source)?.type !== 'copie') throw new Error('Le scan est disponible pour les copies.');
-  let files = await copyScans(bank.root, source, document.getText());
+  const text = await readText(vscode.Uri.file(key));
+  if (identify(text, source)?.type !== 'copie') throw new Error('Le scan est disponible pour les copies.');
+  let files = await copyScans(bank.root, source, text);
   const association = `scan:${key}`;
   const saved = workspaceState?.get<string>(association);
   if (!files.length && saved) {

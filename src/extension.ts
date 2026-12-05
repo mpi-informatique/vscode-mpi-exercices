@@ -12,7 +12,7 @@ import { Browser, BrowserNode, Source } from './browser';
 import { isFolder } from './tree';
 import { Sheets, SheetMember } from './sheets';
 import { sourceMetadata } from './sheet-model';
-import { newFolder, moveSource, deleteSource, Location } from './files';
+import { newFolder, moveSource, deleteSource, readText, Location } from './files';
 import { Drag } from './drag';
 import { Refresh, isLibrarySource } from './refresh';
 import { RecentSources, searchPicker } from './search';
@@ -87,7 +87,7 @@ export async function activate(context: vscode.ExtensionContext) {
     const sources = await Promise.all(files.map(async uri => {
       const source = path.relative(bank.root, uri.fsPath).split(path.sep).join('/');
       if (source.split('/').includes('tmp')) return undefined;
-      const text = (await vscode.workspace.openTextDocument(uri)).getText();
+      const text = await readText(uri);
       const info = identify(text, source);
       if (!info || (browser === library) !== (info.kind === 'exercice')) return undefined;
       const item: Source = { bank, source, documentType: info.type, ex: metadata.get(source) };
@@ -225,7 +225,7 @@ export async function activate(context: vscode.ExtensionContext) {
       const bank = banks.filter(bank => file.startsWith(bank.root + path.sep)).sort((a, b) => b.root.length - a.root.length)[0];
       if (bank) {
         const source = path.relative(bank.root, file).split(path.sep).join('/');
-        const info = identify((await vscode.workspace.openTextDocument(uri)).getText(), source);
+        const info = identify(await readText(uri), source);
         if (info) return checkSource({ bank, source, documentType: info.type });
       }
       if (argument) throw new Error('Choisissez un exercice exportant ex ou un document déclarant son type.');

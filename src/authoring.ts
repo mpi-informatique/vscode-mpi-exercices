@@ -6,6 +6,7 @@ import { Exercise, normalize, safeSource } from './core';
 import { identify, sourceExclusions, typeLabel } from './documents';
 import { exerciseFromTemplate, sheetFromTemplate, contestFromTemplate, creationPath, slug, vocabulary } from './typst';
 import { libraryRoot } from './environment';
+import { readText } from './files';
 
 export interface BankEntry { bank: Bank; ex: Exercise }
 const canceled = () => { throw new vscode.CancellationError(); };
@@ -72,7 +73,7 @@ export async function newExercise(bank: Bank, entries: BankEntry[], targetDirect
   const identifier = await input('Identifiant unique (nom du fichier)', slug(title), value => /^[a-z0-9]+(?:[-_][a-z0-9]+)*$/.test(value) ? undefined : 'Utilisez des lettres minuscules, chiffres, tirets et traits de soulignement.');
   const existing = await vscode.workspace.findFiles(new vscode.RelativePattern(vscode.Uri.file(bank.root), '**/*.typ'), sourceExclusions);
   for (const uri of existing.filter(uri => path.basename(uri.fsPath, '.typ') === identifier)) {
-    if (identify((await vscode.workspace.openTextDocument(uri)).getText(), path.relative(bank.root, uri.fsPath))?.kind === 'exercice') throw new Error(`L'identifiant ${identifier} existe déjà dans la banque.`);
+    if (identify(await readText(uri), path.relative(bank.root, uri.fsPath))?.kind === 'exercice') throw new Error(`L'identifiant ${identifier} existe déjà dans la banque.`);
   }
   const template = await readFile(path.join(bank.root, 'templates/exercice.typ'), 'utf8');
   return create(bank, creationPath(directory, identifier), exerciseFromTemplate(template, { title, chapters, algorithms, structures, languages, levels, difficulty: Number(difficultyChoice), minutes: Number(minutesText) || null }));
