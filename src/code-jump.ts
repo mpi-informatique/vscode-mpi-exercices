@@ -1,4 +1,5 @@
 import * as path from 'node:path';
+import { realpathSync } from 'node:fs';
 
 export interface CodeClickContext {
   line: string;
@@ -8,6 +9,22 @@ export interface CodeClickContext {
 
 export function isCodeExtractFile(filepath: string): boolean {
   return /[/\\]code-extract[/\\][^/\\]+[/\\]lib\.typ$/.test(filepath);
+}
+
+/** Résoudre la cible d'un saut inverse en suivant les liens symboliques de packages locaux. */
+export function resolveJumpTarget(bankRoot: string, filepath: string): string | undefined {
+  const root = path.resolve(bankRoot);
+  const target = path.resolve(filepath);
+  if (!target.startsWith(root + path.sep)) return undefined;
+  try {
+    const realRoot = realpathSync(root);
+    const realTarget = realpathSync(target);
+    return realTarget.startsWith(realRoot + path.sep)
+      ? path.join(root, path.relative(realRoot, realTarget))
+      : realTarget;
+  } catch {
+    return target;
+  }
 }
 
 export function isCorrectionCodeFile(source: string): boolean {

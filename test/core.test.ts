@@ -17,8 +17,8 @@ import { copyDirectory, copyInputs } from '../src/copy-inputs';
 import { bilanInputs, bilanRevision, bilanYearDir, disposeBilanInputs } from '../src/bilan-inputs';
 import { copyScans } from '../src/copy-scans';
 import { copySubject } from '../src/copy-subject';
-import { isCodeExtractFile, matchCodeLocation } from '../src/code-jump';
-import { mkdtemp, mkdir, rm, writeFile, readFile, stat, utimes } from 'node:fs/promises';
+import { isCodeExtractFile, matchCodeLocation, resolveJumpTarget } from '../src/code-jump';
+import { mkdtemp, mkdir, rm, writeFile, readFile, stat, utimes, symlink, realpath } from 'node:fs/promises';
 import * as path from 'node:path';
 import { tmpdir } from 'node:os';
 import { runInNewContext } from 'node:vm';
@@ -843,4 +843,31 @@ test('pont Tinymist : extraction du contexte de clic sur une grille à deux colo
   classes.delete('exercices-jumps');
   listeners.get('click')!({ target: left2, clientX: 80, clientY: 122 });
   assert.equal(messages.length, count, 'Pas de contexte envoyé lorsque les sauts sont désactivés');
+});
+
+test('saut inverse : résoudre les liens symboliques de packages locaux vers le dépôt cible', async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), 'mpi-jump-target-'));
+  const priv = path.join(dir, 'exercices-prive');
+  const pub = path.join(dir, 'exercices');
+  const pubFile = path.join(pub, 'chapitres', 'logique', 'exo.typ');
+  const localFile = path.join(priv, 'colles', 'colle.typ');
+  const pkgParent = path.join(priv, '.typst', 'packages', 'mpi-informatique', 'exercices');
+  const linkedFile = path.join(pkgParent, '0.1.0', 'chapitres', 'logique', 'exo.typ');
+  const outsideFile = path.join(dir, 'autre', 'ext.typ');
+  try {
+    await mkdir(path.dirname(pubFile), { recursive: true });
+    await mkdir(path.dirname(localFile), { recursive: true });
+    await mkdir(pkgParent, { recursive: true });
+    await mkdir(path.dirname(outsideFile), { recursive: true });
+    await writeFile(pubFile, '#let ex = []\n');
+    await writeFile(localFile, '#let x = 1\n');
+    await writeFile(outsideFile, '#let y = 2\n');
+    await symlink(pub, path.join(pkgParent, '0.1.0'));
+
+    assert.equal(resolveJumpTarget(priv, localFile), localFile);
+    assert.equal(resolveJumpTarget(priv, linkedFile), await realpath(pubFile));
+    assert.equal(resolveJumpTarget(priv, outsideFile), undefined);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });
