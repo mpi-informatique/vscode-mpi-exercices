@@ -168,7 +168,7 @@ Pour une seule suite : `npm run test:integration -- --suite=edition`. Suites : `
 
 Variables de test : `MPI_EXERCICES_ROOT` pour le dépôt ouvert, `MPI_PUBLIC_ROOT` pour les outils publics, `MPI_PRIVATE_ROOT` pour les outils privés, `VSCODE_EXECUTABLE` et `TINYMIST_PATH` pour choisir les installations. Consulter [l'organisation du code](scripts/README.md) pour comprendre les différents modules.
 
-Le code reprend l'extension locale `vscode-exercices-mpi`. La licence reste `UNLICENSED`, comme dans le dépôt d'origine. Les licences des composants embarqués sont conservées dans [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+Le code reprend l'ancienne extension `vscode-exercices-mpi` (« Exercices Typst »), dont le dépôt a été supprimé. La licence reste `UNLICENSED`, comme dans le dépôt d'origine. Les licences des composants embarqués sont conservées dans [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
 
 ## Publication
 
