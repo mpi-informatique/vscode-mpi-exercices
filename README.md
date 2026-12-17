@@ -78,6 +78,7 @@ Par exemple, `²theoreme-titre` insère `#theoreme([Titre])[…]`. Le titre affi
 | `²intuitivement` | `#underline[Intuitivement] : ` |
 | `²exemple` | `#underline[Exemple] : ` |
 | `²attention` | `#underline[Attention] : ` |
+| `²indication` | `#underline[Indication] : ` |
 | `²paragraphe` | Exemple, remarque ou autre passage long avec titre souligné et trait vertical en A4 ; importer `paragraphe` depuis `/load.typ` |
 | `²colonnes-cours` | Deux colonnes dans le cours, contenus à la suite en présentation |
 | `²tableau` | Tableau à en-tête bleu pâle et première colonne grisée ; importer `tableau` depuis `/load.typ` |

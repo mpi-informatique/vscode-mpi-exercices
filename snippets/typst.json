@@ -348,6 +348,11 @@
     "body": "#underline[Attention] : $0",
     "description": "Attention en ligne avec titre souligné"
   },
+  "MPI — Indication": {
+    "prefix": "²indication",
+    "body": "#underline[Indication] : $0",
+    "description": "Indication en ligne avec titre souligné"
+  },
   "MPI — Paragraphe avec trait": {
     "prefix": "²paragraphe",
     "body": [
