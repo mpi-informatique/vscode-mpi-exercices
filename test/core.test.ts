@@ -365,10 +365,21 @@ test('anciennes feuilles sans virgule finale et nouvelle feuille vide', () => {
   assert.equal(sheetList(empty, 'exercices/feuilles/test.typ').entries.length, 0);
   assert.ok(!empty.includes('/templates/exercice.typ'));
 });
-test('pont Tinymist : messages du parent et URL de l’aperçu', () => {
-  const html = bridgeHtml('<head><style>.hover .typst-text {x:y}.typst-text:hover {x:y}</style></head>new URL("/", window.location.href)', 'http://127.0.0.1:123', 'secret');
+test('pont Tinymist : messages du parent, largeur complète par page et URL de l’aperçu', () => {
+  const upstream = `<head><style>.hover .typst-text {x:y}.typst-text:hover {x:y}</style></head>new URL("/", window.location.href)
+        const calculatedPaddedX = (newWidth - pageWidth) / 2;
+        const calculatedPaddedY = accumulatedHeight + (i == 0 ? 0 : heightMargin);
+        const translateAttr = \`translate(\${calculatedPaddedX}, \${calculatedPaddedY})\`;
+        pageElem.setAttribute("data-y", \`\${calculatedPaddedY}\`);
+        let pageHeightEnd = pageHeight + (i + 1 === nextPages.length ? 0 : heightMargin);
+      const left = svgRect.left + x / dataWidth * svgRect.width;
+      const top = svgRect.top + y / dataHeight * svgRect.height;`;
+  const html = bridgeHtml(upstream, 'http://127.0.0.1:123', 'secret');
   assert.ok(html.includes('event.source !== parent'));
   assert.ok(!html.includes('new URL("/", window.location.href)'));
+  assert.ok(html.includes('const pageScale = pageWidth > 0 ? newWidth / pageWidth : 1;'));
+  assert.ok(html.includes('pageHeight * pageScale'));
+  assert.ok(html.includes('transform ? transform.a : 1'));
 });
 test('navigation Tinymist : choisir une page, ignorer les messages étrangers et respecter les champs de saisie', () => {
   const html = bridgeHtml('<head></head>', 'http://127.0.0.1:123', 'secret');

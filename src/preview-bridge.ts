@@ -2,11 +2,35 @@ import { createServer } from 'node:http';
 import { AddressInfo } from 'node:net';
 import { scrollbarStyle } from './scrollbars';
 
-// The upstream page owns hover effects; blocking only LSP jumps cannot disable them.
+// The upstream page owns hover effects and fits all pages to the widest page (e.g. a landscape page shrinks portrait pages).
 export function bridgeHtml(html: string, upstream: string, token: string): string {
   return html.replaceAll('new URL("/", window.location.href)', `new URL("/", ${JSON.stringify(upstream)})`)
     .replaceAll('.hover .typst-text {', 'html.exercices-jumps .hover .typst-text {')
     .replaceAll('.typst-text:hover {', 'html.exercices-jumps .typst-text:hover {')
+    .replaceAll(
+      'const calculatedPaddedX = (newWidth - pageWidth) / 2;\n        const calculatedPaddedY = accumulatedHeight + (i == 0 ? 0 : heightMargin);\n        const translateAttr = `translate(${calculatedPaddedX}, ${calculatedPaddedY})`;',
+      'const pageScale = pageWidth > 0 ? newWidth / pageWidth : 1;\n        const calculatedPaddedX = 0;\n        const calculatedPaddedY = accumulatedHeight + (i == 0 ? 0 : heightMargin);\n        const translateAttr = `translate(${calculatedPaddedX}, ${calculatedPaddedY})${pageScale === 1 ? "" : ` scale(${pageScale})`}`;'
+    )
+    .replaceAll(
+      'pageElem.setAttribute("data-y", `${calculatedPaddedY}`);',
+      'pageElem.setAttribute("data-y", `${calculatedPaddedY}`);\n        pageElem.setAttribute("data-scaled-height", `${pageHeight * pageScale}`);'
+    )
+    .replaceAll(
+      'let pageHeightEnd = pageHeight + (i + 1 === nextPages.length ? 0 : heightMargin);',
+      'let pageHeightEnd = pageHeight * pageScale + (i + 1 === nextPages.length ? 0 : heightMargin);'
+    )
+    .replaceAll(
+      'if (translateY + pageHeight > topEstimate) {',
+      'if (translateY + (Number.parseFloat(page.getAttribute("data-scaled-height")) || pageHeight) > topEstimate) {'
+    )
+    .replaceAll(
+      'height: Number.parseFloat(elem.getAttribute("data-page-height") || "NaN")',
+      'height: Number.parseFloat(elem.getAttribute("data-scaled-height") || elem.getAttribute("data-page-height") || "NaN")'
+    )
+    .replaceAll(
+      'const left = svgRect.left + x / dataWidth * svgRect.width;\n      const top = svgRect.top + y / dataHeight * svgRect.height;',
+      'const left = svgRect.left + x * (transform ? transform.a : 1) / dataWidth * svgRect.width;\n      const top = svgRect.top + y * (transform ? transform.d : 1) / dataHeight * svgRect.height;'
+    )
     .replace('</head>', `<style>
 ${scrollbarStyle}
 html, body { width: 100%; height: 100%; overflow: hidden; }
