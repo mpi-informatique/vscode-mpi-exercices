@@ -72,7 +72,10 @@ async function runCTests(directory: string, studentFile: string, testFile: strin
   const cc = options.cc ?? findTool('cc', ['/opt/mpi-environnement/bin/gcc', '/usr/bin/cc', '/usr/bin/gcc']);
   const runC = path.join(work, 'run.c');
   const exe = path.join(work, 'run.exe');
-  await writeFile(runC, `#define TP_TEST\n#include ${JSON.stringify(studentFile)}\n#include ${JSON.stringify(testFile)}\n`);
+  await writeFile(
+    runC,
+    `#define TP_TEST\n#define main _tp_student_main\n#include ${JSON.stringify(studentFile)}\n#undef main\n#include ${JSON.stringify(testFile)}\n`,
+  );
   const compiled = await execCommand(cc, ['-std=c11', '-Wall', '-I', directory, runC, '-lm', '-o', exe], directory, 15000);
   if (compiled.error?.code === 'ENOENT') return { passed: 0, total: 0, results: [], error: `Compilateur C introuvable (${cc}).` };
   if (compiled.code !== 0) return { passed: 0, total: 0, results: [], error: (compiled.stderr || compiled.stdout || 'Erreur de compilation C.').trim() };

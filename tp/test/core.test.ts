@@ -120,7 +120,7 @@ test('exécution unifiée des tests C et OCaml, isolation des échecs et persist
       ...tp, type: 'tp', id: 'tp-c-test', langages: ['C'],
       tp: { ouvrir: 'main.c', fichiers: [{ url: 'main.c', chemin: 'main.c' }], corrige: [], tests: [{ url: 'tests.c', chemin: 'tests.c' }] },
     }]))[0];
-    const studentC = '#include <stdio.h>\nint f1(void) { return 42; }\nint f2(void) { return 0; }\nint f3(void) { volatile int *p = 0; return *p; }\n#ifndef TP_TEST\nint main(void) { return 0; }\n#endif\n';
+    const studentC = '#include <stdio.h>\nint f1(void) { return 42; }\nint f2(void) { return 0; }\nint f3(void) { volatile int *p = 0; return *p; }\nint main(void) { return 0; }\n';
     const testsC = '#include <assert.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\nstatic void t1(void) { assert(f1() == 42); }\nstatic void t2(void) { assert(f2() == 1); }\nstatic void t3(void) { assert(f3() == 0); }\nint main(int argc, char **argv) { const char *n[] = {"q1","q2","q3"}; void (*f[])(void) = {t1,t2,t3}; if (argc == 2 && strcmp(argv[1], "--list") == 0) { for (int i = 0; i < 3; i++) printf("%s\\n", n[i]); return 0; } int i = atoi(argv[1]); f[i](); printf("[TEST] PASS %s\\n", n[i]); return 0; }\n';
     const resC: Record<string, Uint8Array> = { 'enonce.pdf': strToU8('%PDF-1.4'), 'main.c': strToU8(studentC), 'tests.c': strToU8(testsC) };
     const recC = await install(tpC, root, 'https://mpi.test/', async u => resC[u.split('/').pop()!]!);
