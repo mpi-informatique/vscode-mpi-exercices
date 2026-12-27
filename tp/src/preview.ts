@@ -14,6 +14,7 @@ export class Previews implements vscode.Disposable {
   revalidate() { for (const update of this.permissions.values()) update(); }
   private panels = new Map<string, vscode.WebviewPanel>();
   constructor(private context: vscode.ExtensionContext) {}
+  close(directory: string) { this.panels.get(directory)?.dispose(); this.status.delete(directory); }
   dispose() { for (const panel of this.panels.values()) panel.dispose(); }
   open(record: Started, current: Tp, allowCorrection: () => boolean, site: string, openCode: () => Promise<void>): vscode.WebviewPanel {
     const existing = this.panels.get(record.directory);

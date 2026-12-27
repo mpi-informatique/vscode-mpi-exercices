@@ -6,6 +6,7 @@ export async function run() {
   const extension = vscode.extensions.getExtension('qfortier.vscode-mpi-tp')!;
   const api = await extension.activate();
   assert.equal(api.entries.length, 1);
+  assert.equal(api.entries[0].concours?.nom, 'CCINP');
   assert.equal(api.course[0].id, 'tp-test');
   await api.open('tp-test');
   assert.equal(api.started.length, 1);
@@ -64,6 +65,7 @@ export async function run() {
   const groups = vscode.window.tabGroups.all;
   assert(groups[0].tabs.some(tab => tab.input instanceof vscode.TabInputText && tab.input.uri.fsPath === file));
   assert(groups[1].tabs.some(tab => tab.input instanceof vscode.TabInputWebview));
+  assert((await vscode.commands.getCommands(true)).includes('mpiTp.remove'));
   await vscode.commands.executeCommand('mpiTp.search');
   await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
 }

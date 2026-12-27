@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile, writeFile, rm, readdir } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, writeFile, rm, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { zipSync, strToU8 } from 'fflate';
 import { parseCatalogue, parseCourse, canCorrect, searchTp, safePath, resourceUrl } from '../src/core';
-import { install, listStarted, unzip } from '../src/storage';
-const tp = parseCatalogue(JSON.stringify([{ type: 'tp', id: 'tp-test', titre: 'Équivalence des automates', fichier: 'langages/tp-test.typ', chapitres: ['automates-finis'], langages: ['OCaml'], niveaux: ['MPI'], algorithmes: [], structures: [], difficulte: 2, pdfs: { enonce: 'pdf/enonce.pdf', corrige: 'pdf/corrige.pdf' }, tp: { ouvrir: 'main.ml', fichiers: [{ url: 'main.ml', chemin: 'main.ml' }, { url: 'data.zip', chemin: 'data.zip', extraire: 'donnees' }], corrige: [] } }]))[0];
+import { install, listStarted, removeStarted, unzip } from '../src/storage';
+const tp = parseCatalogue(JSON.stringify([{ type: 'tp', id: 'tp-test', titre: 'Équivalence des automates', fichier: 'langages/tp-test.typ', chapitres: ['automates-finis'], langages: ['OCaml'], niveaux: ['MPI'], algorithmes: [], structures: [], difficulte: 2, concours: { nom: 'CCINP', filiere: 'MPI', oral: true }, pdfs: { enonce: 'pdf/enonce.pdf', corrige: 'pdf/corrige.pdf' }, tp: { ouvrir: 'main.ml', fichiers: [{ url: 'main.ml', chemin: 'main.ml' }, { url: 'data.zip', chemin: 'data.zip', extraire: 'donnees' }], corrige: [] } }]))[0];
 
 test('menu : rubrique TP, sous-rubriques, liens et publication des corrigés', () => {
   const course = parseCourse('- Langages\n  - td: cor\n- TP\n  - OCaml\n    - [Automates](tp-test): cor\n    - tp-cache\n  - [Ancien](doc:tp/ancien)\n- Autre\n  - autre\n');
@@ -17,9 +17,11 @@ test('menu : rubrique TP, sous-rubriques, liens et publication des corrigés', (
   assert(!canCorrect(tp, undefined));
 });
 
-test('recherche commune : accents, mots, chapitre et langage', () => {
+test('recherche commune : accents, mots, concours, chapitre et langage', () => {
   assert.equal(searchTp([tp], 'equivalence ocaml automates').length, 1);
+  assert.equal(searchTp([tp], 'ccinp').length, 1);
   assert.equal(searchTp([tp], 'python').length, 0);
+  assert.throws(() => parseCatalogue(JSON.stringify([{ ...tp, type: 'tp', concours: { nom: 42 } }])));
 });
 
 test('refuser chemins et archives hors du dossier de travail', () => {
@@ -52,5 +54,20 @@ test('un téléchargement interrompu ne crée pas un faux TP commencé', async (
     await assert.rejects(install(tp, root, 'https://mpi.test/', async url => { if (url.endsWith('.pdf')) return strToU8('%PDF-1.4'); throw new Error('réseau'); }));
     assert.deepEqual(await listStarted(root), []);
     assert.deepEqual(await readdir(root), []);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('suppression d’un TP commencé et refus des dossiers non gérés', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'tp-unit-'));
+  const resources: Record<string, Uint8Array> = { 'enonce.pdf': strToU8('%PDF-1.4'), 'main.ml': strToU8('let x = 0'), 'data.zip': zipSync({ 'graphe.txt': strToU8('0 1') }) };
+  try {
+    await install(tp, root, 'https://mpi.test/', async url => resources[url.split('/').pop()!]!);
+    await mkdir(path.join(root, 'perso'));
+    await assert.rejects(removeStarted('perso', root));
+    await assert.rejects(removeStarted('../perso', root));
+    await assert.rejects(removeStarted('a/b', root));
+    await removeStarted(tp.id, root);
+    assert.deepEqual(await listStarted(root), []);
+    assert.deepEqual(await readdir(root), ['perso']);
   } finally { await rm(root, { recursive: true, force: true }); }
 });

@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import { parseCatalogue, parseCourse, canCorrect, searchTp, type Tp, type CourseEntry } from './core';
-import { download, install, listStarted, correctedCode, type Started } from './storage';
+import { download, install, listStarted, correctedCode, removeStarted, type Started } from './storage';
 import { Previews } from './preview';
 
 type Section = 'started' | 'course' | 'all';
@@ -26,10 +26,11 @@ export async function activate(context: vscode.ExtensionContext) {
   const permitted = (tp: Tp) => canCorrect(tp, course);
   const report = (error: unknown) => { output.appendLine(String(error)); void vscode.window.showErrorMessage(String(error)); };
   const current = (id: string) => entries.find(tp => tp.id === id) ?? started.find(record => record.tp.id === id)?.tp;
+  const itemDescription = (tp: Tp) => [tp.concours?.nom, tp.langages.join(', ')].filter(Boolean).join(' · ');
   const asItem = (tp: Tp, record?: Started): Item => {
     const title = course?.find(entry => entry.id === tp.id)?.title ?? tp.titre;
-    return { label: title, description: tp.langages.join(', '), tooltip: [title, ...tp.chapitres, record?.directory].filter(Boolean).join('\n'),
-      id: tp.id, tp, record, contextValue: 'tp', iconPath: new vscode.ThemeIcon(record ? 'edit' : 'file-code'),
+    return { label: title, description: itemDescription(tp), tooltip: [title, tp.concours?.nom, ...tp.chapitres, record?.directory].filter(Boolean).join('\n'),
+      id: tp.id, tp, record, contextValue: record ? 'tpStarted' : 'tp', iconPath: new vscode.ThemeIcon(record ? 'edit' : 'file-code'),
       command: { command: 'mpiTp.open', title: 'Ouvrir le TP', arguments: [tp.id] } };
   };
   for (const section of ['started', 'course', 'all'] as Section[]) {
@@ -75,8 +76,13 @@ export async function activate(context: vscode.ExtensionContext) {
     const uri = vscode.Uri.file(path.join(record.directory, record.tp.tp.ouvrir));
     await vscode.window.showTextDocument(uri, { viewColumn: vscode.ViewColumn.One, preview: false });
   }
-  // Sérialiser aussi les doubles clics : une seule installation et une seule disposition.
-  let opening = Promise.resolve();
+  // Sérialiser les ouvertures et suppressions : pas de course sur le dossier du TP.
+  let queue = Promise.resolve();
+  const serialize = <T>(action: () => Promise<T>): Promise<T> => {
+    const run = queue.catch(() => undefined).then(action);
+    queue = run.then(() => undefined, () => undefined);
+    return run;
+  };
   async function open(id?: string) {
     if (!id) { await search(); return; }
     await loading;
@@ -88,14 +94,53 @@ export async function activate(context: vscode.ExtensionContext) {
     await openSkeleton(record);
     previews.open(record, tp, () => permitted(current(id) ?? tp), site(), () => openSkeleton(record!));
   }
+  async function remove(target?: string | Item) {
+    await loading;
+    started = await listStarted(root());
+    let record: Started | undefined;
+    if (typeof target === 'string') record = started.find(item => item.tp.id === target);
+    else if (target) record = target.record ?? started.find(item => item.tp.id === target.tp?.id);
+    else {
+      if (!started.length) { void vscode.window.showInformationMessage('Aucun TP commencé à supprimer.'); return false; }
+      const picked = await vscode.window.showQuickPick(
+        started.map(item => {
+          const tp = current(item.tp.id) ?? item.tp;
+          const label = course?.find(entry => entry.id === tp.id)?.title ?? tp.titre;
+          return { label, description: itemDescription(tp), detail: item.directory, item };
+        }),
+        { title: 'Supprimer un TP commencé', placeHolder: 'Choisir le TP commencé à supprimer' },
+      );
+      record = picked?.item;
+    }
+    if (!record) return false;
+    const tp = current(record.tp.id) ?? record.tp;
+    const title = course?.find(entry => entry.id === tp.id)?.title ?? tp.titre;
+    const answer = await vscode.window.showWarningMessage(
+      `Supprimer le TP « ${title} » ?`,
+      { modal: true, detail: `Le dossier ${record.directory} et tous les fichiers qu'il contient seront définitivement supprimés.` },
+      'Supprimer',
+    );
+    if (answer !== 'Supprimer') return false;
+    previews.close(record.directory);
+    const prefix = record.directory.endsWith(path.sep) ? record.directory : record.directory + path.sep;
+    const tabsToClose = vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab =>
+      !tab.isDirty && tab.input instanceof vscode.TabInputText && (tab.input.uri.fsPath === record!.directory || tab.input.uri.fsPath.startsWith(prefix)),
+    );
+    if (tabsToClose.length) await vscode.window.tabGroups.close(tabsToClose, true);
+    await removeStarted(record.tp.id, root());
+    if (active?.directory === record.directory) active = undefined;
+    started = await listStarted(root());
+    change.fire();
+    return true;
+  }
   async function search() {
     await loading;
     const picker = vscode.window.createQuickPick<vscode.QuickPickItem & { tp: Tp }>();
-    picker.title = 'Rechercher un TP'; picker.placeholder = 'Titre, chemin, chapitre, langage…'; picker.value = query;
+    picker.title = 'Rechercher un TP'; picker.placeholder = 'Titre, chemin, concours, chapitre, langage…'; picker.value = query;
     (picker as typeof picker & { sortByLabel: boolean }).sortByLabel = false;
     const update = () => {
       query = picker.value;
-      picker.items = searchTp(entries, query, new Set(started.map(record => record.tp.id))).map(tp => ({ label: tp.titre, description: tp.fichier, detail: [...tp.langages, ...tp.niveaux, ...tp.chapitres].join(' · '), tp, alwaysShow: true }));
+      picker.items = searchTp(entries, query, new Set(started.map(record => record.tp.id))).map(tp => ({ label: tp.titre, description: tp.fichier, detail: [tp.concours?.nom, ...tp.langages, ...tp.niveaux, ...tp.chapitres].filter(Boolean).join(' · '), tp, alwaysShow: true }));
       picker.activeItems = picker.items.slice(0, 1);
       views[2].description = query || undefined;
       void vscode.commands.executeCommand('setContext', 'mpiTp.searchActive', !!query);
@@ -109,7 +154,8 @@ export async function activate(context: vscode.ExtensionContext) {
   }
   const register = (name: string, action: (...args: any[]) => unknown) => context.subscriptions.push(vscode.commands.registerCommand(`mpiTp.${name}`, (...args) => Promise.resolve().then(() => action(...args)).catch(report)));
   register('refresh', refresh);
-  register('open', (id?: string) => { opening = opening.catch(() => undefined).then(() => open(id)); return opening; });
+  register('open', (id?: string) => serialize(() => open(id)));
+  register('remove', (target?: string | Item) => serialize(() => remove(target)));
   register('search', search);
   register('resetSearch', () => { query = ''; views[2].description = undefined; void vscode.commands.executeCommand('setContext', 'mpiTp.searchActive', false); change.fire(); });
   register('correction', async () => {

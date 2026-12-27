@@ -23,13 +23,20 @@
       {"command": "mpiTp.refresh", "title": "Actualiser les TP", "icon": "$(refresh)"},
       {"command": "mpiTp.search", "title": "Rechercher un TP", "icon": "$(search)"},
       {"command": "mpiTp.resetSearch", "title": "Effacer la recherche des TP", "icon": "$(clear-all)"},
-      {"command": "mpiTp.correction", "title": "MPI : ouvrir le code corrigé du TP"}
+      {"command": "mpiTp.correction", "title": "MPI : ouvrir le code corrigé du TP"},
+      {"command": "mpiTp.remove", "title": "MPI : supprimer un TP commencé", "icon": "$(trash)"}
     ],
-    "menus": {"view/title": [
-      {"command": "mpiTp.search", "when": "view == mpiTp.all", "group": "navigation@1"},
-      {"command": "mpiTp.resetSearch", "when": "view == mpiTp.all && mpiTp.searchActive", "group": "navigation@2"},
-      {"command": "mpiTp.refresh", "when": "view =~ /^mpiTp\\./", "group": "navigation@3"}
-    ]},
+    "menus": {
+      "view/title": [
+        {"command": "mpiTp.search", "when": "view == mpiTp.all", "group": "navigation@1"},
+        {"command": "mpiTp.resetSearch", "when": "view == mpiTp.all && mpiTp.searchActive", "group": "navigation@2"},
+        {"command": "mpiTp.refresh", "when": "view =~ /^mpiTp\\./", "group": "navigation@3"}
+      ],
+      "view/item/context": [
+        {"command": "mpiTp.remove", "when": "view == mpiTp.started && viewItem == tpStarted", "group": "inline"},
+        {"command": "mpiTp.remove", "when": "view =~ /^mpiTp\\./ && viewItem == tpStarted", "group": "navigation"}
+      ]
+    },
     "keybindings": [{"command": "mpiTp.search", "key": "f2", "when": "focusedView =~ /^mpiTp\\./ && !inputFocus"}],
     "configuration": {
       "title": "TP MPI",

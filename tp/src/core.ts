@@ -4,6 +4,7 @@ export interface FileResource { url: string; chemin: string; extraire?: string }
 export interface Tp {
   id: string; titre: string; chapitres: string[]; langages: string[];
   niveaux: string[]; algorithmes: string[]; structures: string[]; difficulte: number | null;
+  concours?: Exercise['concours'];
   fichier: string; pdfs: { enonce: string; corrige?: string };
   tp: { ouvrir: string; fichiers: FileResource[]; corrige: FileResource[] };
 }
@@ -45,6 +46,14 @@ export function parseCatalogue(text: string): Tp[] {
     for (const field of ['chapitres', 'langages', 'niveaux', 'algorithmes', 'structures']) {
       if (!Array.isArray(entry[field]) || !entry[field].every((x: unknown) => typeof x === 'string')) throw new Error(`Métadonnées TP invalides : ${entry.id}`);
     }
+    if (entry.concours !== undefined && entry.concours !== null) {
+      if (typeof entry.concours !== 'object' || Array.isArray(entry.concours)) throw new Error(`Concours TP invalide : ${entry.id}`);
+      for (const key of ['nom', 'filiere'] as const) {
+        if (entry.concours[key] !== undefined && typeof entry.concours[key] !== 'string') throw new Error(`Concours TP invalide : ${entry.id}`);
+      }
+      if (entry.concours.annee !== undefined && !Number.isInteger(entry.concours.annee)) throw new Error(`Concours TP invalide : ${entry.id}`);
+      if (entry.concours.oral !== undefined && typeof entry.concours.oral !== 'boolean') throw new Error(`Concours TP invalide : ${entry.id}`);
+    }
     return entry as Tp;
   });
 }
@@ -81,6 +90,6 @@ export function canCorrect(tp: Tp, course: CourseEntry[] | undefined): boolean {
 }
 
 export function searchTp(entries: Tp[], query: string, started: ReadonlySet<string> = new Set()): Tp[] {
-  return entries.filter(tp => matches({ ...tp, difficulte: tp.difficulte ?? 1, duree: null, concours: null } as Exercise, query, {}))
+  return entries.filter(tp => matches({ ...tp, difficulte: tp.difficulte ?? 1, duree: null, concours: tp.concours ?? null } as Exercise, query, {}))
     .sort((a, b) => Number(started.has(b.id)) - Number(started.has(a.id)) || a.titre.localeCompare(b.titre, 'fr', { numeric: true }));
 }

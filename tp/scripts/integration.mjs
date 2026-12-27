@@ -6,7 +6,7 @@ import { existsSync } from 'node:fs';
 import { resolve, join } from 'node:path';
 delete process.env.ELECTRON_RUN_AS_NODE;
 const temporary = await mkdtemp(join(tmpdir(), 'mpi-tp-test-'));
-const tp = { type: 'tp', id: 'tp-test', titre: 'TP test', fichier: 'tp-test.typ', chapitres: ['automates-finis'], langages: ['OCaml'], niveaux: ['MPI'], algorithmes: [], structures: [], difficulte: 2, pdfs: { enonce: 'enonce.pdf' }, tp: { ouvrir: 'main.ml', fichiers: [{ url: 'main.ml', chemin: 'main.ml' }], corrige: [] } };
+const tp = { type: 'tp', id: 'tp-test', titre: 'TP test', fichier: 'tp-test.typ', chapitres: ['automates-finis'], langages: ['OCaml'], niveaux: ['MPI'], algorithmes: [], structures: [], difficulte: 2, concours: { nom: 'CCINP', filiere: 'MPI', oral: true }, pdfs: { enonce: 'enonce.pdf' }, tp: { ouvrir: 'main.ml', fichiers: [{ url: 'main.ml', chemin: 'main.ml' }], corrige: [] } };
 // PDF autonome d'une page pour vérifier le rendu réel de PDF.js.
 const stream = 'BT /F1 20 Tf 40 750 Td (TP MPI) Tj ET';
 const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >>', '<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>', `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`];

@@ -110,3 +110,13 @@ export async function correctedCode(files: FileResource[], directory: string, si
     return outputs;
   } finally { await rm(temporary, { recursive: true, force: true }); }
 }
+
+export async function removeStarted(id: string, root: string): Promise<void> {
+  safePath(id);
+  if (id.includes('/')) throw new Error(`Identifiant de TP invalide : ${id}`);
+  const record = (await listStarted(root)).find(item => item.tp.id === id);
+  if (!record) throw new Error(`TP commencé introuvable : ${id}`);
+  const expected = path.resolve(root, id);
+  if (path.resolve(record.directory) !== expected) throw new Error(`Dossier de TP invalide : ${record.directory}`);
+  await rm(expected, { recursive: true, force: true });
+}
