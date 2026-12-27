@@ -65,7 +65,9 @@ export async function run() {
   const groups = vscode.window.tabGroups.all;
   assert(groups[0].tabs.some(tab => tab.input instanceof vscode.TabInputText && tab.input.uri.fsPath === file));
   assert(groups[1].tabs.some(tab => tab.input instanceof vscode.TabInputWebview));
-  assert((await vscode.commands.getCommands(true)).includes('mpiTp.remove'));
+  const commands = await vscode.commands.getCommands(true);
+  assert(commands.includes('mpiTp.remove'));
+  assert(commands.includes('mpiTp.filters'));
   await vscode.commands.executeCommand('mpiTp.search');
   await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
 }

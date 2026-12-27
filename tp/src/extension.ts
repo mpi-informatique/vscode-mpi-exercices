@@ -1,7 +1,11 @@
 import * as vscode from 'vscode';
 import * as path from 'node:path';
 import { readFile } from 'node:fs/promises';
-import { parseCatalogue, parseCourse, canCorrect, displayTitle, formatCourseTpTitle, searchTp, type Tp, type CourseEntry } from './core';
+import {
+  parseCatalogue, parseCourse, canCorrect, contestLabel, displayTitle, facetValues,
+  facets, formatCourseTpTitle, formatFilters, hasActiveFilters, labels, matchesTp, searchTp,
+  type Tp, type CourseEntry, type Filters,
+} from './core';
 import { download, install, listStarted, correctedCode, removeStarted, type Started } from './storage';
 import { Previews } from './preview';
 
@@ -16,7 +20,8 @@ export async function activate(context: vscode.ExtensionContext) {
   let entries: Tp[] = [];
   let course: CourseEntry[] | undefined;
   let started: Started[] = [];
-  let query = '';
+  let filters: Filters = context.workspaceState.get<Filters>('filters', {});
+  let recent: string[] = context.workspaceState.get<string[]>('recentTps', []);
   let active: Started | undefined;
   let loading: Promise<void> | undefined;
   const views: vscode.TreeView<Item>[] = [];
@@ -26,31 +31,68 @@ export async function activate(context: vscode.ExtensionContext) {
   const permitted = (tp: Tp) => canCorrect(tp, course);
   const report = (error: unknown) => { output.appendLine(String(error)); void vscode.window.showErrorMessage(String(error)); };
   const current = (id: string) => entries.find(tp => tp.id === id) ?? started.find(record => record.tp.id === id)?.tp;
+  const trackRecent = (id: string) => {
+    recent = [id, ...recent.filter(item => item !== id)].slice(0, 100);
+    void context.workspaceState.update('recentTps', recent);
+  };
+  const trackEditor = (editor: vscode.TextEditor | undefined) => {
+    const file = editor?.document.uri.scheme === 'file' ? editor.document.uri.fsPath : undefined;
+    if (!file) return;
+    const match = started.find(record => {
+      const prefix = record.directory.endsWith(path.sep) ? record.directory : record.directory + path.sep;
+      return file === record.directory || file.startsWith(prefix);
+    });
+    if (match) trackRecent(match.tp.id);
+  };
+  context.subscriptions.push(vscode.window.onDidChangeActiveTextEditor(trackEditor));
   const itemDescription = (tp: Tp) => [tp.concours?.nom, tp.langages.join(', ')].filter(Boolean).join(' · ');
   const asItem = (tp: Tp, record?: Started): Item => {
     const title = displayTitle(tp, course);
-    return { label: title, description: itemDescription(tp), tooltip: [title, tp.concours?.nom, ...tp.chapitres, record?.directory].filter(Boolean).join('\n'),
+    return { label: title, description: itemDescription(tp), tooltip: [title, contestLabel(tp.concours), ...tp.chapitres, record?.directory].filter(Boolean).join('\n'),
       id: tp.id, tp, record, contextValue: record ? 'tpStarted' : 'tp', iconPath: new vscode.ThemeIcon(record ? 'edit' : 'file-code'),
       command: { command: 'mpiTp.open', title: 'Ouvrir le TP', arguments: [tp.id] } };
+  };
+  const courseList = () => (course ?? []).map((entry, index) => ({ entry, index, tp: entries.find(tp => tp.id === entry.id) }));
+  const otherList = () => {
+    const courseIds = new Set((course ?? []).map(entry => entry.id));
+    return entries.filter(tp => !courseIds.has(tp.id));
+  };
+  const updateViews = () => {
+    const filtering = hasActiveFilters(filters);
+    const summary = formatFilters(filters) || undefined;
+    const courseAll = courseList();
+    const courseVisible = filtering ? courseAll.filter(({ tp }) => tp && matchesTp(tp, '', filters, course)) : courseAll;
+    const othersAll = otherList();
+    const othersVisible = othersAll.filter(tp => matchesTp(tp, '', filters, course));
+    if (views[1]) {
+      views[1].description = courseAll.length ? (filtering ? `${courseVisible.length} / ${courseAll.length}` : undefined) : undefined;
+      views[1].message = summary;
+    }
+    if (views[2]) {
+      views[2].description = othersAll.length ? `${othersVisible.length} / ${othersAll.length}` : undefined;
+      views[2].message = summary;
+    }
+    void vscode.commands.executeCommand('setContext', 'mpiTp.searchActive', filtering);
+    void context.workspaceState.update('filters', filters);
+    change.fire();
   };
   for (const section of ['started', 'course', 'all'] as Section[]) {
     const provider: vscode.TreeDataProvider<Item> = {
       onDidChangeTreeData: change.event,
       getTreeItem: item => item,
       getChildren: () => {
+        const filtering = hasActiveFilters(filters);
+        const startedIds = new Set(started.map(record => record.tp.id));
         let items: Item[];
         if (section === 'started') items = started.map(record => asItem(current(record.tp.id)!, record));
-        else if (section === 'course') items = (course ?? []).map((entry, index) => {
-          const tp = entries.find(tp => tp.id === entry.id);
-          return tp ? asItem(tp, started.find(record => record.tp.id === tp.id))
-            : { label: formatCourseTpTitle(entry.title ?? entry.id, index + 1), description: 'Absent du catalogue publié', iconPath: new vscode.ThemeIcon('warning') };
-        });
-        else {
-          const courseIds = new Set((course ?? []).map(entry => entry.id));
-          const others = entries.filter(tp => !courseIds.has(tp.id));
-          items = searchTp(others, query, new Set(started.map(record => record.tp.id))).map(tp => asItem(tp, started.find(record => record.tp.id === tp.id)));
-        }
-        return items.length ? items : [{ label: section === 'started' ? 'Aucun TP commencé' : section === 'course' ? 'Aucun TP publié dans le cours' : query ? 'Aucun TP trouvé' : 'Aucun autre TP' }];
+        else if (section === 'course') items = courseList()
+          .filter(({ tp }) => !filtering || (tp && matchesTp(tp, '', filters, course)))
+          .map(({ entry, index, tp }) =>
+            tp ? asItem(tp, started.find(record => record.tp.id === tp.id))
+              : { label: formatCourseTpTitle(entry.title ?? entry.id, index + 1), description: 'Absent du catalogue publié', iconPath: new vscode.ThemeIcon('warning') },
+          );
+        else items = searchTp(otherList(), '', startedIds, filters, course).map(tp => asItem(tp, started.find(record => record.tp.id === tp.id)));
+        return items.length ? items : [{ label: section === 'started' ? 'Aucun TP commencé' : filtering ? 'Aucun TP correspondant aux filtres' : section === 'course' ? 'Aucun TP publié dans le cours' : 'Aucun autre TP' }];
       },
     };
     const view = vscode.window.createTreeView(`mpiTp.${section}`, { treeDataProvider: provider, showCollapseAll: false });
@@ -60,7 +102,8 @@ export async function activate(context: vscode.ExtensionContext) {
     if (loading) return loading;
     loading = (async () => {
       started = await listStarted(root());
-      change.fire();
+      trackEditor(vscode.window.activeTextEditor);
+      updateViews();
       const results = await Promise.allSettled([
         download(new URL('banque/catalogue.json', site().replace(/\/?$/, '/')).href).then(bytes => parseCatalogue(Buffer.from(bytes).toString('utf8'))),
         download(config().get<string>('courseMenuUrl')!).then(bytes => parseCourse(Buffer.from(bytes).toString('utf8'))),
@@ -73,7 +116,7 @@ export async function activate(context: vscode.ExtensionContext) {
       if (results[1].status === 'fulfilled') course = results[1].value;
       else { course = undefined; report(`Menu du cours indisponible : corrigés désactivés. ${results[1].reason}`); }
       previews.revalidate();
-      change.fire();
+      updateViews();
     })().finally(() => { loading = undefined; });
     return loading;
   }
@@ -95,7 +138,7 @@ export async function activate(context: vscode.ExtensionContext) {
     if (!tp) throw new Error(`TP inconnu : ${id}`);
     let record = started.find(record => record.tp.id === id);
     if (!record) record = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Préparation : ${displayTitle(tp, course)}` }, () => install(tp, root(), site()));
-    started = await listStarted(root()); active = record; change.fire();
+    started = await listStarted(root()); active = record; trackRecent(id); updateViews();
     await openSkeleton(record);
     previews.open(record, { ...tp, titre: displayTitle(tp, course) }, () => permitted(current(id) ?? tp), site(), () => openSkeleton(record!));
   }
@@ -134,34 +177,76 @@ export async function activate(context: vscode.ExtensionContext) {
     await removeStarted(record.tp.id, root());
     if (active?.directory === record.directory) active = undefined;
     started = await listStarted(root());
-    change.fire();
+    updateViews();
     return true;
   }
+  const openedTpIds = () => {
+    const files = vscode.window.tabGroups.all.flatMap(group => group.tabs.flatMap(tab => {
+      const input = tab.input;
+      return input instanceof vscode.TabInputText ? [input.uri.fsPath]
+        : input instanceof vscode.TabInputTextDiff ? [input.modified.fsPath] : [];
+    }));
+    const ids = new Set<string>();
+    for (const record of started) {
+      const prefix = record.directory.endsWith(path.sep) ? record.directory : record.directory + path.sep;
+      if (files.some(file => file === record.directory || file.startsWith(prefix))) ids.add(record.tp.id);
+    }
+    return ids;
+  };
   async function search() {
     await loading;
     const picker = vscode.window.createQuickPick<vscode.QuickPickItem & { tp: Tp }>();
-    picker.title = 'Rechercher un TP'; picker.placeholder = 'Titre, chemin, concours, chapitre, langage…'; picker.value = query;
+    const summary = formatFilters(filters);
+    picker.title = summary ? `Rechercher un TP (${summary})` : 'Rechercher un TP';
+    picker.placeholder = 'Titre, chemin, concours, chapitre, langage… Entrée : ouvrir le TP sélectionné.';
     (picker as typeof picker & { sortByLabel: boolean }).sortByLabel = false;
     const update = () => {
-      query = picker.value;
-      picker.items = searchTp(entries, query, new Set(started.map(record => record.tp.id))).map(tp => ({ label: displayTitle(tp, course), description: tp.fichier, detail: [tp.concours?.nom, ...tp.langages, ...tp.niveaux, ...tp.chapitres].filter(Boolean).join(' · '), tp, alwaysShow: true }));
+      const startedIds = new Set(started.map(record => record.tp.id));
+      const openedIds = openedTpIds();
+      picker.items = searchTp(entries, picker.value, startedIds, filters, course, openedIds, recent).map(tp => ({
+        label: displayTitle(tp, course),
+        description: [startedIds.has(tp.id) && 'Commencé', tp.fichier].filter(Boolean).join(' · '),
+        detail: [contestLabel(tp.concours), tp.difficulte && `${tp.difficulte}/5`, tp.niveaux.join(', '), tp.langages.join(', '), tp.chapitres.join(', ')].filter(Boolean).join(' · '),
+        tp,
+        alwaysShow: true,
+      }));
       picker.activeItems = picker.items.slice(0, 1);
-      views[2].description = query || undefined;
-      void vscode.commands.executeCommand('setContext', 'mpiTp.searchActive', !!query);
-      change.fire();
     };
-    const subscriptions = [picker.onDidChangeValue(update), picker.onDidAccept(() => {
+    const subscriptions = [picker.onDidChangeValue(update), change.event(update), picker.onDidAccept(() => {
       const tp = (picker.selectedItems[0] ?? picker.activeItems[0])?.tp;
       if (tp) { picker.hide(); void vscode.commands.executeCommand('mpiTp.open', tp.id); }
     }), picker.onDidHide(() => { for (const sub of subscriptions) sub.dispose(); picker.dispose(); })];
     update(); picker.show();
+  }
+  async function chooseFilter() {
+    await loading;
+    const options = [
+      ...facets
+        .filter(key => facetValues(entries, key).length > 0 || Boolean(filters[key]))
+        .map(key => ({ label: labels[key], description: filters[key] ?? 'Tous', key })),
+      { label: 'Difficulté maximale', description: String(filters.difficulteMax ?? 'Toutes'), key: 'difficulteMax' as const },
+    ];
+    const chosen = await vscode.window.showQuickPick(options, { title: 'Filtrer les TP' });
+    if (!chosen) return;
+    const key = chosen.key;
+    const values = key === 'difficulteMax' ? ['1', '2', '3', '4', '5'] : facetValues(entries, key);
+    const value = await vscode.window.showQuickPick(
+      [{ label: 'Tous / toutes', value: '' }, ...values.map(v => ({ label: v, value: v }))],
+      { title: chosen.label },
+    );
+    if (!value) return;
+    if (!value.value) delete filters[key];
+    else if (key === 'difficulteMax') filters.difficulteMax = +value.value;
+    else filters[key] = value.value;
+    updateViews();
   }
   const register = (name: string, action: (...args: any[]) => unknown) => context.subscriptions.push(vscode.commands.registerCommand(`mpiTp.${name}`, (...args) => Promise.resolve().then(() => action(...args)).catch(report)));
   register('refresh', refresh);
   register('open', (id?: string) => serialize(() => open(id)));
   register('remove', (target?: string | Item) => serialize(() => remove(target)));
   register('search', search);
-  register('resetSearch', () => { query = ''; views[2].description = undefined; void vscode.commands.executeCommand('setContext', 'mpiTp.searchActive', false); change.fire(); });
+  register('filters', chooseFilter);
+  register('resetSearch', () => { filters = {}; updateViews(); });
   register('correction', async () => {
     if (!active) throw new Error('Ouvrir un TP au préalable.');
     const tp = current(active.tp.id)!;

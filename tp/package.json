@@ -22,22 +22,27 @@
       {"command": "mpiTp.open", "title": "MPI : ouvrir un TP"},
       {"command": "mpiTp.refresh", "title": "Actualiser les TP", "icon": "$(refresh)"},
       {"command": "mpiTp.search", "title": "Rechercher un TP", "icon": "$(search)"},
-      {"command": "mpiTp.resetSearch", "title": "Effacer la recherche des TP", "icon": "$(clear-all)"},
+      {"command": "mpiTp.filters", "title": "Filtrer les TP", "icon": "$(filter)"},
+      {"command": "mpiTp.resetSearch", "title": "Annuler les filtres", "icon": "$(close)"},
       {"command": "mpiTp.correction", "title": "MPI : ouvrir le code corrigé du TP"},
       {"command": "mpiTp.remove", "title": "MPI : supprimer un TP commencé", "icon": "$(trash)"}
     ],
     "menus": {
       "view/title": [
-        {"command": "mpiTp.search", "when": "view == mpiTp.all", "group": "navigation@1"},
-        {"command": "mpiTp.resetSearch", "when": "view == mpiTp.all && mpiTp.searchActive", "group": "navigation@2"},
-        {"command": "mpiTp.refresh", "when": "view =~ /^mpiTp\\./", "group": "navigation@3"}
+        {"command": "mpiTp.search", "when": "view =~ /^mpiTp\\.(course|all)$/", "group": "navigation@1"},
+        {"command": "mpiTp.filters", "when": "view =~ /^mpiTp\\.(course|all)$/", "group": "navigation@2"},
+        {"command": "mpiTp.resetSearch", "when": "view =~ /^mpiTp\\.(course|all)$/ && mpiTp.searchActive", "group": "navigation@3"},
+        {"command": "mpiTp.refresh", "when": "view =~ /^mpiTp\\./", "group": "navigation@4"}
       ],
       "view/item/context": [
         {"command": "mpiTp.remove", "when": "view == mpiTp.started && viewItem == tpStarted", "group": "inline"},
         {"command": "mpiTp.remove", "when": "view =~ /^mpiTp\\./ && viewItem == tpStarted", "group": "navigation"}
       ]
     },
-    "keybindings": [{"command": "mpiTp.search", "key": "f2", "when": "focusedView =~ /^mpiTp\\./ && !inputFocus"}],
+    "keybindings": [
+      {"command": "mpiTp.search", "key": "f2", "when": "focusedView =~ /^mpiTp\\./ && !inputFocus"},
+      {"command": "mpiTp.filters", "key": "f3", "when": "focusedView =~ /^mpiTp\\./ && !inputFocus"}
+    ],
     "configuration": {
       "title": "TP MPI",
       "properties": {

@@ -1,8 +1,9 @@
-import { matches, type Exercise } from '@mpi-informatique/exercices-core';
+import { facets, labels, matches, type Exercise, type Facet, type Filters } from '@mpi-informatique/exercices-core';
 
+export { facets, labels, type Facet, type Filters };
 export interface FileResource { url: string; chemin: string; extraire?: string }
 export interface Tp {
-  id: string; titre: string; chapitres: string[]; langages: string[];
+  id: string; titre: string; chapitres: string[]; competences?: string[]; langages: string[];
   niveaux: string[]; algorithmes: string[]; structures: string[]; difficulte: number | null;
   concours?: Exercise['concours'];
   fichier: string; pdfs: { enonce: string; corrige?: string };
@@ -46,6 +47,7 @@ export function parseCatalogue(text: string): Tp[] {
     for (const field of ['chapitres', 'langages', 'niveaux', 'algorithmes', 'structures']) {
       if (!Array.isArray(entry[field]) || !entry[field].every((x: unknown) => typeof x === 'string')) throw new Error(`Métadonnées TP invalides : ${entry.id}`);
     }
+    if (entry.competences !== undefined && (!Array.isArray(entry.competences) || !entry.competences.every((x: unknown) => typeof x === 'string'))) throw new Error(`Métadonnées TP invalides : ${entry.id}`);
     if (entry.concours !== undefined && entry.concours !== null) {
       if (typeof entry.concours !== 'object' || Array.isArray(entry.concours)) throw new Error(`Concours TP invalide : ${entry.id}`);
       for (const key of ['nom', 'filiere'] as const) {
@@ -100,7 +102,59 @@ export function displayTitle(tp: Pick<Tp, 'id' | 'titre'>, course: CourseEntry[]
   return formatCourseTpTitle(course![index].title ?? tp.titre, index + 1);
 }
 
-export function searchTp(entries: Tp[], query: string, started: ReadonlySet<string> = new Set()): Tp[] {
-  return entries.filter(tp => matches({ ...tp, difficulte: tp.difficulte ?? 1, duree: null, concours: tp.concours ?? null } as Exercise, query, {}))
-    .sort((a, b) => Number(started.has(b.id)) - Number(started.has(a.id)) || a.titre.localeCompare(b.titre, 'fr', { numeric: true }));
+export function contestLabel(concours: Tp['concours']): string {
+  return concours ? Object.values(concours).filter(value => typeof value !== 'boolean').join(' ') : '';
+}
+
+export function matchesTp(tp: Tp, query: string, filters: Filters = {}, course?: CourseEntry[]): boolean {
+  if (filters.difficulteMax !== undefined && (tp.difficulte === null || tp.difficulte > filters.difficulteMax)) return false;
+  const title = displayTitle(tp, course);
+  const exercise: Exercise = {
+    ...tp,
+    titre: title === tp.titre ? tp.titre : `${title} ${tp.titre}`,
+    competences: tp.competences ?? [],
+    difficulte: tp.difficulte ?? 1,
+    duree: null,
+    concours: tp.concours ?? null,
+  };
+  return matches(exercise, query, { ...filters, difficulteMax: undefined });
+}
+
+export function facetValues(entries: Tp[], key: Facet): string[] {
+  return [...new Set(entries.flatMap(tp => key === 'concours' ? (tp.concours?.nom ? [tp.concours.nom] : []) : (tp[key] ?? [])))]
+    .sort((a, b) => a.localeCompare(b, 'fr'));
+}
+
+export function hasActiveFilters(filters: Filters): boolean {
+  return Object.values(filters).some(value => value !== undefined && value !== '');
+}
+
+export function formatFilters(filters: Filters): string {
+  return [
+    ...facets.filter(key => filters[key]).map(key => `${labels[key]} : ${filters[key]}`),
+    filters.difficulteMax !== undefined && `Difficulté ≤ ${filters.difficulteMax}`,
+  ].filter(Boolean).join(' · ');
+}
+
+export function tpPriority(id: string, opened: ReadonlySet<string>, recent: readonly string[], started: ReadonlySet<string>): number {
+  const index = recent.indexOf(id);
+  if (opened.has(id)) return index < 0 ? recent.length : index;
+  if (index >= 0) return recent.length + 1 + index;
+  return 2 * recent.length + 1 + (started.has(id) ? 0 : 1);
+}
+
+export function searchTp(
+  entries: Tp[],
+  query: string,
+  started: ReadonlySet<string> = new Set(),
+  filters: Filters = {},
+  course?: CourseEntry[],
+  opened: ReadonlySet<string> = new Set(),
+  recent: readonly string[] = [],
+): Tp[] {
+  return entries
+    .filter(tp => matchesTp(tp, query, filters, course))
+    .sort((a, b) =>
+      tpPriority(a.id, opened, recent, started) - tpPriority(b.id, opened, recent, started)
+      || displayTitle(a, course).localeCompare(displayTitle(b, course), 'fr', { numeric: true }));
 }

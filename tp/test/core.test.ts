@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, writeFile, rm, readdir } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { zipSync, strToU8 } from 'fflate';
-import { parseCatalogue, parseCourse, canCorrect, displayTitle, formatCourseTpTitle, searchTp, safePath, resourceUrl } from '../src/core';
+import { parseCatalogue, parseCourse, canCorrect, contestLabel, displayTitle, facetValues, formatCourseTpTitle, formatFilters, searchTp, safePath, resourceUrl } from '../src/core';
 import { install, listStarted, removeStarted, unzip } from '../src/storage';
 const tp = parseCatalogue(JSON.stringify([{ type: 'tp', id: 'tp-test', titre: 'Équivalence des automates', fichier: 'langages/tp-test.typ', chapitres: ['automates-finis'], langages: ['OCaml'], niveaux: ['MPI'], algorithmes: [], structures: [], difficulte: 2, concours: { nom: 'CCINP', filiere: 'MPI', oral: true }, pdfs: { enonce: 'pdf/enonce.pdf', corrige: 'pdf/corrige.pdf' }, tp: { ouvrir: 'main.ml', fichiers: [{ url: 'main.ml', chemin: 'main.ml' }, { url: 'data.zip', chemin: 'data.zip', extraire: 'donnees' }], corrige: [] } }]))[0];
 
@@ -22,10 +22,22 @@ test('menu : rubrique TP, sous-rubriques, liens et publication des corrigés', (
   assert.equal(displayTitle({ id: 'tp-autre', titre: 'Autre sujet' }, course), 'Autre sujet');
 });
 
-test('recherche commune : accents, mots, concours, chapitre et langage', () => {
-  assert.equal(searchTp([tp], 'equivalence ocaml automates').length, 1);
-  assert.equal(searchTp([tp], 'ccinp').length, 1);
-  assert.equal(searchTp([tp], 'python').length, 0);
+test('recherche commune : accents, mots, concours, filtres, priorité et numéro de TP', () => {
+  const tp2 = parseCatalogue(JSON.stringify([{ ...tp, type: 'tp', id: 'tp-graphes', titre: 'Parcours de graphes', chapitres: ['graphes'], langages: ['C'], difficulte: 3, concours: null }]))[0];
+  const course = [{ id: tp.id, title: 'Automates', cor: true }];
+  assert.equal(searchTp([tp, tp2], 'equivalence ocaml automates').length, 1);
+  assert.equal(searchTp([tp, tp2], 'ccinp').length, 1);
+  assert.equal(searchTp([tp, tp2], 'tp 1', new Set(), {}, course).map(t => t.id).join(','), 'tp-test');
+  assert.equal(searchTp([tp, tp2], '', new Set(), { langages: 'C' }).map(t => t.id).join(','), 'tp-graphes');
+  assert.equal(searchTp([tp, tp2], '', new Set(), { concours: 'CCINP' }).map(t => t.id).join(','), 'tp-test');
+  assert.equal(searchTp([tp, tp2], '', new Set(), { difficulteMax: 2 }).map(t => t.id).join(','), 'tp-test');
+  assert.equal(searchTp([tp, tp2], 'python').length, 0);
+  assert.deepEqual(facetValues([tp, tp2], 'langages'), ['C', 'OCaml']);
+  assert.deepEqual(facetValues([tp, tp2], 'concours'), ['CCINP']);
+  assert.equal(contestLabel(tp.concours), 'CCINP MPI');
+  assert.equal(formatFilters({ concours: 'CCINP', difficulteMax: 2 }), 'Concours : CCINP · Difficulté ≤ 2');
+  assert.deepEqual(searchTp([tp, tp2], '', new Set(['tp-test']), {}, undefined, new Set(['tp-graphes']), []).map(t => t.id), ['tp-graphes', 'tp-test']);
+  assert.deepEqual(searchTp([tp, tp2], '', new Set(['tp-test']), {}, undefined, new Set(), ['tp-graphes']).map(t => t.id), ['tp-graphes', 'tp-test']);
   assert.throws(() => parseCatalogue(JSON.stringify([{ ...tp, type: 'tp', concours: { nom: 42 } }])));
 });
 
