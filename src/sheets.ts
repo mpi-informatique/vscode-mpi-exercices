@@ -2,7 +2,7 @@ import * as vscode from 'vscode';
 import * as path from 'node:path';
 import { realpath } from 'node:fs/promises';
 import { Bank } from './runner';
-import { Exercise, safeSource } from './core';
+import { Exercise, safeSource, shortenTitle } from './core';
 import { identify } from './documents';
 import { editSheet, sheetList, sourceMetadata } from './sheet-model';
 import { readText } from './files';
@@ -45,7 +45,7 @@ export class Sheets implements vscode.Disposable {
       const ex = this.exercises().find(item => item.bank.root === bank.root && item.ex.fichier === entry.source)?.ex;
       let title = ex?.titre;
       if (!title) { try { title = sourceMetadata(await readText(vscode.Uri.file(path.join(bank.root, entry.source))), entry.source).titre; } catch { title = path.basename(entry.source, '.typ'); } }
-      return { bank, source: entry.source, title, sheet: source, index, snapshot };
+      return { bank, source: entry.source, title, ex, sheet: source, index, snapshot };
     }));
   }
   async change(member: SheetMember, direction?: number): Promise<void> {
@@ -76,11 +76,15 @@ export class Sheets implements vscode.Disposable {
 }
 
 export function memberItem(member: SheetMember): vscode.TreeItem {
-  const item = new vscode.TreeItem(`${member.index + 1}. ${member.title}`);
+  const item = new vscode.TreeItem(`${member.index + 1}. ${shortenTitle(member.title, 30)}`);
   item.id = `${member.bank.root}/${member.sheet}:${member.index}`;
   item.contextValue = 'sheetMember';
   item.resourceUri = vscode.Uri.file(path.join(member.bank.root, member.source));
-  item.tooltip = member.source;
+  const color = member.ex
+    ? (member.ex.difficulte <= 2 ? 'charts.green' : member.ex.difficulte === 3 ? 'charts.yellow' : 'charts.red')
+    : 'charts.blue';
+  item.iconPath = new vscode.ThemeIcon(member.ex?.concours ? 'mortar-board' : 'file-code', new vscode.ThemeColor(color));
+  item.tooltip = `${member.title}\n${member.source}`;
   item.command = { command: 'mpiExercices.source', title: 'Ouvrir l’exercice', arguments: [member] };
   return item;
 }

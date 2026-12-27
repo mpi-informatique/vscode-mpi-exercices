@@ -6,7 +6,7 @@ import { pdfViewerHtml } from '@mpi-informatique/exercices-core/pdf-viewer';
 import { variantLabels, type Variant } from '@mpi-informatique/exercices-core';
 import type { Started } from './storage';
 import { download } from './storage';
-import { resourceUrl, type Tp } from './core';
+import { resourceUrl, shortenTitle, type Tp } from './core';
 
 export class Previews implements vscode.Disposable {
   readonly status = new Map<string, { pages?: number; error?: string; pixelRatio?: number; width?: number; displayWidth?: number; pageColors?: { background: string; foreground: string }; background?: number[] }>();
@@ -19,7 +19,7 @@ export class Previews implements vscode.Disposable {
   open(record: Started, current: Tp, allowCorrection: () => boolean, site: string, openCode: () => Promise<void>): vscode.WebviewPanel {
     const existing = this.panels.get(record.directory);
     if (existing) { existing.reveal(vscode.ViewColumn.Two, true); this.revalidate(); return existing; }
-    const panel = vscode.window.createWebviewPanel('mpiTp.pdf', current.titre, { viewColumn: vscode.ViewColumn.Two, preserveFocus: true }, {
+    const panel = vscode.window.createWebviewPanel('mpiTp.pdf', shortenTitle(current.titre, 30), { viewColumn: vscode.ViewColumn.Two, preserveFocus: true }, {
       enableScripts: true, retainContextWhenHidden: true,
       localResourceRoots: [vscode.Uri.joinPath(this.context.extensionUri, 'dist')],
     });

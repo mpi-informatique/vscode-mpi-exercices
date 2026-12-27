@@ -45,11 +45,51 @@ async function resolveMpiArgs(cwd: string): Promise<string[]> {
   return dir ? ['-I', dir, 'mpi.cma'] : [];
 }
 
-function failureReason(res: ExecOutcome): string {
-  if (res.killed) return 'temps dépassé';
-  if (res.signal) return res.signal === 'SIGABRT' ? 'assertion échouée' : `signal ${res.signal}`;
-  const detail = res.stderr.split(/\r?\n/).map(line => line.trim()).filter(Boolean).pop();
-  return detail || (res.code !== null ? `code de sortie ${res.code}` : 'échec');
+function cleanPaths(text: string, directory: string): string {
+  const prefix = directory.endsWith(path.sep) ? directory : directory + path.sep;
+  return text
+    .split(/\r?\n/)
+    .filter(line => !/^\s*(?:In file included from|from)\s+.*\.mpi\/\.run-[^/]+\/run\.c:\d+[:,]?/.test(line))
+    .map(line => line.split(prefix).join('').split(directory + '/').join(''))
+    .join('\n')
+    .trim();
+}
+
+function formatAssertionLine(line: string): string | undefined {
+  const mac = /^Assertion failed:\s*\((.+)\),\s*function\s+[^,]+,\s*file\s+([^,]+),\s*line\s+(\d+)\.?$/.exec(line);
+  if (mac) return `assertion échouée : ${mac[1]} (${path.basename(mac[2])}:${mac[3]})`;
+  const glibc = /^.+?:([^:]+):(\d+):\s*[^:]+:\s*Assertion\s+[`'](.+?)'\s+failed\.?$/.exec(line);
+  if (glibc) return `assertion échouée : ${glibc[3]} (${path.basename(glibc[1])}:${glibc[2]})`;
+  return undefined;
+}
+
+function signalLabel(signal: NodeJS.Signals): string {
+  if (signal === 'SIGABRT') return 'assertion échouée';
+  if (signal === 'SIGSEGV') return 'erreur de segmentation (SIGSEGV)';
+  if (signal === 'SIGFPE') return 'erreur arithmétique (SIGFPE)';
+  return `signal ${signal}`;
+}
+
+function failureReason(res: ExecOutcome, directory: string): string {
+  const stderrLines = cleanPaths(res.stderr, directory)
+    .split('\n')
+    .map(line => line.trim())
+    .filter(Boolean)
+    .map(line => formatAssertionLine(line) ?? line)
+    .slice(0, 12);
+  if (res.killed) return stderrLines.length ? `temps dépassé\n${stderrLines.join('\n')}` : 'temps dépassé';
+  if (stderrLines.length) {
+    if (res.signal && res.signal !== 'SIGABRT') return `${signalLabel(res.signal)}\n${stderrLines.join('\n')}`;
+    return stderrLines.join('\n');
+  }
+  if (res.signal) return signalLabel(res.signal);
+  const stdoutLines = cleanPaths(res.stdout, directory)
+    .split('\n')
+    .map(line => line.trim())
+    .filter(line => line && !/^\[TEST\]\s+(?:PASS|FAIL)\b/.test(line))
+    .slice(-5);
+  if (stdoutLines.length) return stdoutLines.join('\n');
+  return res.code !== null ? `code de sortie ${res.code}` : 'échec';
 }
 
 export interface RunOptions { timeoutMs?: number; cc?: string; ocaml?: string }
@@ -76,17 +116,18 @@ async function runCTests(directory: string, studentFile: string, testFile: strin
     runC,
     `#define TP_TEST\n#define main _tp_student_main\n#include ${JSON.stringify(studentFile)}\n#undef main\n#include ${JSON.stringify(testFile)}\n`,
   );
-  const compiled = await execCommand(cc, ['-std=c11', '-Wall', '-I', directory, runC, '-lm', '-o', exe], directory, 15000);
+  const compiled = await execCommand(cc, ['-std=c11', '-Wall', '-Wno-unused-parameter', '-I', directory, runC, '-lm', '-o', exe], directory, 15000);
   if (compiled.error?.code === 'ENOENT') return { passed: 0, total: 0, results: [], error: `Compilateur C introuvable (${cc}).` };
-  if (compiled.code !== 0) return { passed: 0, total: 0, results: [], error: (compiled.stderr || compiled.stdout || 'Erreur de compilation C.').trim() };
+  if (compiled.code !== 0) return { passed: 0, total: 0, results: [], error: cleanPaths(compiled.stderr || compiled.stdout || 'Erreur de compilation C.', directory) };
+  const warnings = cleanPaths(compiled.stderr, directory) || undefined;
 
   const listed = await execCommand(exe, ['--list'], directory, 3000);
   const names = listed.code === 0 ? listed.stdout.split(/\r?\n/).map(line => line.trim()).filter(Boolean) : [];
   if (!names.length) {
     const all = await execCommand(exe, [], directory, options.timeoutMs ?? 5000);
     const parsed = parseTestOutput(all.stdout);
-    if (parsed.length) return { passed: parsed.filter(r => r.ok).length, total: parsed.length, results: parsed };
-    return { passed: 0, total: 0, results: [], error: failureReason(all) };
+    if (parsed.length) return { passed: parsed.filter(r => r.ok).length, total: parsed.length, results: parsed, warnings };
+    return { passed: 0, total: 0, results: [], error: failureReason(all, directory), warnings };
   }
 
   const results: TestCaseResult[] = [];
@@ -99,10 +140,10 @@ async function runCTests(directory: string, studentFile: string, testFile: strin
     } else {
       const parsed = parseTestOutput(res.stdout);
       const failed = parsed.find(r => !r.ok);
-      results.push(failed ?? { name: names[i], ok: false, detail: failureReason(res) });
+      results.push(failed ?? { name: names[i], ok: false, detail: failureReason(res, directory) });
     }
   }
-  return { passed: results.filter(r => r.ok).length, total: results.length, results };
+  return { passed: results.filter(r => r.ok).length, total: results.length, results, warnings };
 }
 
 async function runOcamlTests(directory: string, studentFile: string, testFile: string, work: string, options: RunOptions): Promise<TestSummary> {
@@ -119,7 +160,17 @@ async function runOcamlTests(directory: string, studentFile: string, testFile: s
   const res = await execCommand(ocaml, [...mpiArgs, '-I', directory, runMl], directory, options.timeoutMs ?? 10000);
   if (res.error?.code === 'ENOENT') return { passed: 0, total: 0, results: [], error: `Interpréteur OCaml introuvable (${ocaml}).` };
   const results = parseTestOutput(res.stdout);
-  if (results.length) return { passed: results.filter(r => r.ok).length, total: results.length, results };
+  const stderr = cleanPaths(res.stderr, directory) || undefined;
+  if (results.length) {
+    const hasFatalStderr = Boolean(stderr && (res.code !== 0 && !results.some(r => !r.ok) || /\bError:|\bException:/m.test(stderr)));
+    return {
+      passed: results.filter(r => r.ok).length,
+      total: results.length,
+      results,
+      error: hasFatalStderr ? stderr : undefined,
+      warnings: !hasFatalStderr ? stderr : undefined,
+    };
+  }
   if (res.killed) return { passed: 0, total: 0, results: [], error: 'Temps d’exécution dépassé (boucle infinie ?).' };
-  return { passed: 0, total: 0, results: [], error: (res.stderr || res.stdout || 'Erreur lors de l’exécution OCaml.').trim() };
+  return { passed: 0, total: 0, results: [], error: stderr || cleanPaths(res.stdout, directory) || 'Erreur lors de l’exécution OCaml.' };
 }

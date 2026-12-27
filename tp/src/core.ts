@@ -3,7 +3,7 @@ import { facets, labels, matches, type Exercise, type Facet, type Filters } from
 export { facets, labels, type Facet, type Filters };
 export interface FileResource { url: string; chemin: string; extraire?: string }
 export interface TestCaseResult { name: string; ok: boolean; detail?: string }
-export interface TestSummary { passed: number; total: number; results: TestCaseResult[]; error?: string }
+export interface TestSummary { passed: number; total: number; results: TestCaseResult[]; error?: string; warnings?: string }
 export interface Tp {
   id: string; titre: string; chapitres: string[]; competences?: string[]; langages: string[];
   niveaux: string[]; algorithmes: string[]; structures: string[]; difficulte: number | null;
@@ -170,18 +170,50 @@ export function terminalHint(tp: Pick<Tp, 'langages' | 'tp'>): string | undefine
   return undefined;
 }
 
+export function shortenTitle(title: string, max = 34): string {
+  const clean = title.trim().replace(/\s+/g, ' ');
+  if (clean.length <= max) return clean;
+  const limit = max - 1;
+  let base = clean.slice(0, limit);
+  if (clean[limit] !== ' ') {
+    const cut = base.lastIndexOf(' ');
+    if (cut >= Math.floor(limit * 0.5)) base = base.slice(0, cut);
+  }
+  base = base.replace(/[\s,;:–—-]+$/, '');
+  const stop = /\s+(?:d['’]|l['’]|de|du|des|la|le|les|un|une|et|ou|à|en|au|aux|sur|par|pour|dans|avec|sans)$/i;
+  while (stop.test(base)) {
+    const next = base.replace(stop, '').replace(/[\s,;:–—-]+$/, '');
+    if (next.length < Math.floor(limit * 0.4)) break;
+    base = next;
+  }
+  return `${base || clean.slice(0, limit).trimEnd()}…`;
+}
+
 export function formatTestTerminal(title: string, summary: TestSummary): string {
   const crlf = (s: string) => s.replace(/\r?\n/g, '\r\n');
   const lines = [`\x1b[1m=== Tests : ${title} ===\x1b[0m`, ''];
+  if (summary.warnings) {
+    lines.push('\x1b[33mAvertissements :\x1b[0m', `\x1b[33m${crlf(summary.warnings)}\x1b[0m`, '');
+  }
   if (summary.error && !summary.total) {
-    lines.push('\x1b[31mÉchec des tests\x1b[0m', crlf(summary.error));
+    lines.push('\x1b[31mErreur :\x1b[0m', crlf(summary.error));
   } else {
     for (const r of summary.results) {
       const icon = r.ok ? '\x1b[32m✓\x1b[0m' : '\x1b[31m✗\x1b[0m';
-      const detail = r.detail ? (r.ok ? ` \x1b[2m: ${crlf(r.detail)}\x1b[0m` : ` : ${crlf(r.detail)}`) : '';
-      lines.push(`${icon} ${r.name}${detail}`);
+      if (!r.detail) {
+        lines.push(`${icon} ${r.name}`);
+      } else if (r.ok) {
+        lines.push(`${icon} ${r.name} \x1b[2m: ${crlf(r.detail)}\x1b[0m`);
+      } else {
+        const [first, ...rest] = r.detail.split(/\r?\n/);
+        lines.push(`${icon} ${r.name} : \x1b[31m${first}\x1b[0m`);
+        for (const extra of rest) lines.push(`  \x1b[31m${extra}\x1b[0m`);
+      }
     }
-    const color = summary.passed === summary.total ? '\x1b[1;32m' : '\x1b[1;33m';
+    if (summary.error) {
+      lines.push('', '\x1b[31mErreur :\x1b[0m', crlf(summary.error));
+    }
+    const color = summary.passed === summary.total ? '\x1b[1;32m' : summary.passed === 0 ? '\x1b[1;31m' : '\x1b[1;33m';
     lines.push('', `${color}${summary.passed}/${summary.total} tests réussis (${formatScore(summary)})\x1b[0m`);
   }
   return lines.join('\r\n') + '\r\n';

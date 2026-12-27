@@ -46,6 +46,25 @@ export function executionCommand(mode: 'auto' | 'nix' | 'direct', flake: boolean
     : { command: python, args };
 }
 
+export function shortenTitle(title: string, max = 34): string {
+  const clean = title.trim().replace(/\s+/g, ' ');
+  if (clean.length <= max) return clean;
+  const limit = max - 1;
+  let base = clean.slice(0, limit);
+  if (clean[limit] !== ' ') {
+    const cut = base.lastIndexOf(' ');
+    if (cut >= Math.floor(limit * 0.5)) base = base.slice(0, cut);
+  }
+  base = base.replace(/[\s,;:–—-]+$/, '');
+  const stop = /\s+(?:d['’]|l['’]|de|du|des|la|le|les|un|une|et|ou|à|en|au|aux|sur|par|pour|dans|avec|sans)$/i;
+  while (stop.test(base)) {
+    const next = base.replace(stop, '').replace(/[\s,;:–—-]+$/, '');
+    if (next.length < Math.floor(limit * 0.4)) break;
+    base = next;
+  }
+  return `${base || clean.slice(0, limit).trimEnd()}…`;
+}
+
 export interface TypstDiagnostic { file: string; line: number; column: number; message: string; warning: boolean }
 export function parseDiagnostics(output: string): TypstDiagnostic[] {
   const result: TypstDiagnostic[] = [];

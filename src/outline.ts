@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import * as path from 'node:path';
 import { copyQuestions, outline, OutlineItem, mask } from './typst';
+import { shortenTitle } from './core';
 import { Sheets, SheetMember, memberItem } from './sheets';
 import { identify } from './documents';
 
@@ -50,9 +51,17 @@ export class CurrentFile implements vscode.TreeDataProvider<Node>, vscode.Dispos
   getChildren(node?: Node): Node[] { return node?.children ?? (node ? [] : this.nodes); }
   getTreeItem(node: Node): vscode.TreeItem {
     if (node.member) return memberItem(node.member);
-    const item = new vscode.TreeItem(node.title, node.children ? node.collapsed ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None);
+    const label = shortenTitle(node.title, 40);
+    const item = new vscode.TreeItem(label, node.children ? node.collapsed ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None);
     item.id = `${this.current?.uri.toString()}:${node.line ?? 'metadata'}:${node.icon}`;
-    item.iconPath = new vscode.ThemeIcon(node.icon ?? 'symbol-property');
+    const icon = node.icon ?? 'symbol-property';
+    const iconColor = icon === 'file-code' ? 'charts.blue'
+      : icon === 'tag' ? 'charts.purple'
+      : icon === 'list-ordered' ? 'charts.green'
+      : icon === 'symbol-namespace' ? 'charts.orange'
+      : 'charts.yellow';
+    item.iconPath = new vscode.ThemeIcon(icon, new vscode.ThemeColor(iconColor));
+    if (label !== node.title) item.tooltip = node.title;
     if (node.icon === 'file-code') item.resourceUri = node.uri;
     if (node.uri) item.command = { command: 'mpiExercices.reveal', title: 'Afficher dans la source', arguments: [node.uri, node.line] };
     return item;

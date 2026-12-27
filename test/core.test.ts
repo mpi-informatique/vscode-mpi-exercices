@@ -2,7 +2,7 @@ import { test } from 'node:test';
 import { searchPriority } from '../src/search-order';
 import assert from 'node:assert/strict';
 import { identify, typeLabel } from '../src/documents';
-import { Exercise, availableVariants, executionCommand, matches, parseCatalogue, parseDiagnostics, pdfTarget, pdfFilename, previewArguments, variantLabels } from '../src/core';
+import { Exercise, availableVariants, executionCommand, matches, parseCatalogue, parseDiagnostics, pdfTarget, pdfFilename, previewArguments, shortenTitle, variantLabels } from '../src/core';
 import { copyQuestions, exerciseFromTemplate, sheetFromTemplate, outline, vocabulary, mask } from '../src/typst';
 import { hierarchy, isFolder } from '../src/tree';
 import { sheetList, editSheet, sourceMetadata } from '../src/sheet-model';
@@ -22,6 +22,12 @@ import { mkdtemp, mkdir, rm, writeFile, readFile, stat, utimes, symlink, realpat
 import * as path from 'node:path';
 import { tmpdir } from 'node:os';
 import { runInNewContext } from 'node:vm';
+
+test('abréger les titres trop longs proprement sur une frontière de mot', () => {
+  assert.equal(shortenTitle('Équivalence des automates'), 'Équivalence des automates');
+  assert.equal(shortenTitle('Degré maximum accessible dans un graphe orienté'), 'Degré maximum accessible…');
+  assert.equal(shortenTitle('Nombre minimal d\'arcs à ajouter pour rendre un graphe fortement connexe'), 'Nombre minimal d\'arcs à ajouter…');
+});
 
 test('bibliothèque : réserver le redémarrage Tinymist aux sources du package partagé', () => {
   for (const source of ['load.typ', 'lib/meta.typ', 'lib/themes/madrid.typ']) assert.equal(isLibrarySource(source.split('/')), true, source);

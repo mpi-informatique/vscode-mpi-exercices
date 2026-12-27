@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import {
   parseCatalogue, parseCourse, canCorrect, contestLabel, displayTitle, facetValues,
-  facets, formatCourseTpTitle, formatFilters, formatScore, formatTestTerminal, hasActiveFilters, labels, matchesTp, searchTp, terminalHint,
+  facets, formatCourseTpTitle, formatFilters, formatScore, formatTestTerminal, hasActiveFilters, labels, matchesTp, searchTp, shortenTitle, terminalHint,
   type Tp, type CourseEntry, type Filters, type TestSummary,
 } from './core';
 import { download, install, listStarted, correctedCode, ensureTests, removeStarted, saveTestSummary, type Started } from './storage';
@@ -19,8 +19,25 @@ export async function activate(context: vscode.ExtensionContext) {
   const terminals = new Map<string, vscode.Terminal>();
   const testTerminals = new Map<string, { terminal: vscode.Terminal; write: (text: string) => void }>();
   const change = new vscode.EventEmitter<void>();
+  const decorationsChanged = new vscode.EventEmitter<vscode.Uri | vscode.Uri[] | undefined>();
   context.subscriptions.push(
-    output, previews, change,
+    output, previews, change, decorationsChanged,
+    vscode.window.registerFileDecorationProvider({
+      onDidChangeFileDecorations: decorationsChanged.event,
+      provideFileDecoration(uri) {
+        if (uri.scheme !== 'mpi-tp') return undefined;
+        const id = uri.path.replace(/^\/+/, '');
+        const record = started.find(item => item.tp.id === id);
+        if (!record) return undefined;
+        const summary = record.testSummary;
+        if (!summary) return { color: new vscode.ThemeColor('charts.blue') };
+        if (summary.error && !summary.total) return { color: new vscode.ThemeColor('testing.iconFailed'), badge: '!', tooltip: 'Erreur lors des tests' };
+        if (summary.total > 0 && summary.passed === summary.total) return { color: new vscode.ThemeColor('testing.iconPassed'), badge: '✓', tooltip: 'Tous les tests réussis' };
+        if (summary.total > 0 && summary.passed === 0) return { color: new vscode.ThemeColor('testing.iconFailed'), badge: '✗', tooltip: 'Aucun test réussi' };
+        if (summary.total > 0) return { color: new vscode.ThemeColor('list.warningForeground'), tooltip: `${summary.passed}/${summary.total} tests réussis` };
+        return { color: new vscode.ThemeColor('charts.blue') };
+      },
+    }),
     vscode.window.onDidCloseTerminal(closed => {
       for (const [dir, term] of terminals) if (term === closed) terminals.delete(dir);
       for (const [dir, entry] of testTerminals) if (entry.terminal === closed) testTerminals.delete(dir);
@@ -68,13 +85,31 @@ export async function activate(context: vscode.ExtensionContext) {
     return [header, ...summary.results.map(r => `${r.ok ? '✓' : '✗'} ${r.name}${r.detail ? ` : ${r.detail}` : ''}`)].join('\n');
   };
   const tpTests = (tp: Tp, record?: Started) => (current(tp.id)?.tp.tests ?? tp.tp.tests ?? record?.tp.tp.tests);
+  const languageColor = (tp: Tp): vscode.ThemeColor | undefined => {
+    if (tp.langages.includes('C')) return new vscode.ThemeColor('charts.blue');
+    if (tp.langages.includes('OCaml')) return new vscode.ThemeColor('charts.orange');
+    if (tp.langages.includes('Python')) return new vscode.ThemeColor('charts.green');
+    if (tp.langages.includes('SQL')) return new vscode.ThemeColor('charts.purple');
+    return undefined;
+  };
+  const tpIcon = (tp: Tp, record?: Started): vscode.ThemeIcon => {
+    const summary = record?.testSummary;
+    if (summary) {
+      if (summary.error && !summary.total) return new vscode.ThemeIcon('error', new vscode.ThemeColor('testing.iconFailed'));
+      if (summary.total > 0 && summary.passed === summary.total) return new vscode.ThemeIcon('pass', new vscode.ThemeColor('testing.iconPassed'));
+      if (summary.total > 0 && summary.passed === 0) return new vscode.ThemeIcon('error', new vscode.ThemeColor('testing.iconFailed'));
+      if (summary.total > 0) return new vscode.ThemeIcon('warning', new vscode.ThemeColor('list.warningForeground'));
+    }
+    if (record) return new vscode.ThemeIcon('edit', new vscode.ThemeColor('charts.blue'));
+    return new vscode.ThemeIcon(tp.concours ? 'mortar-board' : 'file-code', languageColor(tp));
+  };
   const asItem = (tp: Tp, record?: Started): Item => {
     const title = displayTitle(tp, course);
     const testable = Boolean(tpTests(tp, record)?.length);
-    const allPassed = Boolean(record?.testSummary && record.testSummary.total > 0 && record.testSummary.passed === record.testSummary.total);
-    return { label: title, description: itemDescription(tp, record), tooltip: [title, contestLabel(tp.concours), testTooltip(record?.testSummary), ...tp.chapitres, record?.directory].filter(Boolean).join('\n'),
-      id: tp.id, tp, record, contextValue: record ? (testable ? 'tpStartedTestable' : 'tpStarted') : 'tp',
-      iconPath: allPassed ? new vscode.ThemeIcon('pass', new vscode.ThemeColor('testing.iconPassed')) : new vscode.ThemeIcon(record ? 'edit' : 'file-code'),
+    return { label: shortenTitle(title), description: itemDescription(tp, record), tooltip: [title, contestLabel(tp.concours), testTooltip(record?.testSummary), ...tp.chapitres, record?.directory].filter(Boolean).join('\n'),
+      id: tp.id, tp, record, resourceUri: vscode.Uri.from({ scheme: 'mpi-tp', path: `/${tp.id}` }),
+      contextValue: record ? (testable ? 'tpStartedTestable' : 'tpStarted') : 'tp',
+      iconPath: tpIcon(tp, record),
       command: { command: 'mpiTp.open', title: 'Ouvrir le TP', arguments: [tp.id] } };
   };
   const courseList = () => (course ?? []).map((entry, index) => ({ entry, index, tp: entries.find(tp => tp.id === entry.id) }));
@@ -99,6 +134,7 @@ export async function activate(context: vscode.ExtensionContext) {
     }
     void vscode.commands.executeCommand('setContext', 'mpiTp.searchActive', filtering);
     void context.workspaceState.update('filters', filters);
+    decorationsChanged.fire(undefined);
     change.fire();
   };
   for (const section of ['started', 'course', 'all'] as Section[]) {
@@ -112,10 +148,11 @@ export async function activate(context: vscode.ExtensionContext) {
         if (section === 'started') items = started.map(record => asItem(current(record.tp.id)!, record));
         else if (section === 'course') items = courseList()
           .filter(({ tp }) => !filtering || (tp && matchesTp(tp, '', filters, course)))
-          .map(({ entry, index, tp }) =>
-            tp ? asItem(tp, started.find(record => record.tp.id === tp.id))
-              : { label: formatCourseTpTitle(entry.title ?? entry.id, index + 1), description: 'Absent du catalogue publié', iconPath: new vscode.ThemeIcon('warning') },
-          );
+          .map(({ entry, index, tp }) => {
+            if (tp) return asItem(tp, started.find(record => record.tp.id === tp.id));
+            const full = formatCourseTpTitle(entry.title ?? entry.id, index + 1);
+            return { label: shortenTitle(full), tooltip: full, description: 'Absent du catalogue publié', iconPath: new vscode.ThemeIcon('warning', new vscode.ThemeColor('list.warningForeground')) };
+          });
         else items = searchTp(otherList(), '', startedIds, filters, course).map(tp => asItem(tp, started.find(record => record.tp.id === tp.id)));
         return items.length ? items : [{ label: section === 'started' ? 'Aucun TP commencé' : filtering ? 'Aucun TP correspondant aux filtres' : section === 'course' ? 'Aucun TP publié dans le cours' : 'Aucun autre TP' }];
       },
@@ -149,7 +186,7 @@ export async function activate(context: vscode.ExtensionContext) {
     let terminal = terminals.get(record.directory);
     if (!terminal) {
       terminal = vscode.window.createTerminal({
-        name: displayTitle(tp, course),
+        name: shortenTitle(displayTitle(tp, course), 26),
         cwd: record.directory,
         message: terminalHint(tp),
       });
@@ -170,7 +207,7 @@ export async function activate(context: vscode.ExtensionContext) {
       };
       const parent = terminals.get(record.directory);
       const terminal = vscode.window.createTerminal({
-        name: `Tests · ${title}`,
+        name: `Tests · ${shortenTitle(title, 20)}`,
         pty,
         location: parent ? { parentTerminal: parent } : undefined,
       });
@@ -341,28 +378,30 @@ export async function activate(context: vscode.ExtensionContext) {
       }
     }
     const title = displayTitle(tp, course);
-    const summary = await vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Notification, title: `Tests : ${title}` },
-      async () => {
-        const localTests = await ensureTests(files, record!.directory, site());
-        return runTpTests(record!, localTests);
-      },
-    );
+    let summary: TestSummary;
+    try {
+      summary = await vscode.window.withProgress(
+        { location: vscode.ProgressLocation.Notification, title: `Tests : ${shortenTitle(title, 30)}` },
+        async () => {
+          const localTests = await ensureTests(files, record!.directory, site());
+          return runTpTests(record!, localTests);
+        },
+      );
+    } catch (error) {
+      summary = { passed: 0, total: 0, results: [], error: error instanceof Error ? error.message : String(error) };
+    }
     await saveTestSummary(record.directory, summary);
     started = await listStarted(root());
     updateViews();
 
     showTestTerminal(record, title, formatTestTerminal(title, summary));
     output.appendLine(`\n=== Tests : ${title} ===`);
+    if (summary.warnings) output.appendLine(summary.warnings);
     if (summary.error && !summary.total) {
       output.appendLine(summary.error);
-      void vscode.window.showErrorMessage(`${title} : échec des tests.`);
     } else {
       for (const r of summary.results) output.appendLine(`${r.ok ? '✓' : '✗'} ${r.name}${r.detail ? ` : ${r.detail}` : ''}`);
-      const pct = formatScore(summary);
-      const msg = `${title} : ${summary.passed}/${summary.total} tests réussis (${pct}).`;
-      const show = summary.passed === summary.total ? vscode.window.showInformationMessage : vscode.window.showWarningMessage;
-      void show(msg);
+      if (summary.error) output.appendLine(summary.error);
     }
     return summary;
   }
