@@ -2,12 +2,14 @@ import { facets, labels, matches, type Exercise, type Facet, type Filters } from
 
 export { facets, labels, type Facet, type Filters };
 export interface FileResource { url: string; chemin: string; extraire?: string }
+export interface TestCaseResult { name: string; ok: boolean; detail?: string }
+export interface TestSummary { passed: number; total: number; results: TestCaseResult[]; error?: string }
 export interface Tp {
   id: string; titre: string; chapitres: string[]; competences?: string[]; langages: string[];
   niveaux: string[]; algorithmes: string[]; structures: string[]; difficulte: number | null;
   concours?: Exercise['concours'];
   fichier: string; pdfs: { enonce: string; corrige?: string };
-  tp: { ouvrir: string; fichiers: FileResource[]; corrige: FileResource[] };
+  tp: { ouvrir: string; fichiers: FileResource[]; corrige: FileResource[]; tests?: FileResource[] };
 }
 export interface CourseEntry { id: string; cor: boolean; title?: string }
 
@@ -39,6 +41,13 @@ export function parseCatalogue(text: string): Tp[] {
     for (const field of ['fichiers', 'corrige']) {
       if (!Array.isArray(entry.tp[field])) throw new Error(`Ressources TP invalides : ${entry.id}`);
       for (const item of entry.tp[field]) {
+        safePath(item.url); safePath(item.chemin);
+        if (item.extraire !== undefined) safePath(item.extraire);
+      }
+    }
+    if (entry.tp.tests !== undefined) {
+      if (!Array.isArray(entry.tp.tests)) throw new Error(`Tests TP invalides : ${entry.id}`);
+      for (const item of entry.tp.tests) {
         safePath(item.url); safePath(item.chemin);
         if (item.extraire !== undefined) safePath(item.extraire);
       }
@@ -134,6 +143,21 @@ export function formatFilters(filters: Filters): string {
     ...facets.filter(key => filters[key]).map(key => `${labels[key]} : ${filters[key]}`),
     filters.difficulteMax !== undefined && `Difficulté ≤ ${filters.difficulteMax}`,
   ].filter(Boolean).join(' · ');
+}
+
+export function parseTestOutput(stdout: string): TestCaseResult[] {
+  const results: TestCaseResult[] = [];
+  for (const line of stdout.split(/\r?\n/)) {
+    const match = /^\[TEST\]\s+(PASS|FAIL)\s+([^:\r\n]+?)(?:\s*:\s*(.+))?$/.exec(line.trim());
+    if (match) results.push({ name: match[2].trim(), ok: match[1] === 'PASS', detail: match[3]?.trim() || undefined });
+  }
+  return results;
+}
+
+export function formatScore(summary: TestSummary | undefined): string | undefined {
+  if (!summary) return undefined;
+  if (summary.total > 0) return `${Math.round((summary.passed / summary.total) * 100)} %`;
+  return summary.error ? 'Erreur' : undefined;
 }
 
 export function tpPriority(id: string, opened: ReadonlySet<string>, recent: readonly string[], started: ReadonlySet<string>): number {

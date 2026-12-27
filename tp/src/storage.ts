@@ -1,7 +1,7 @@
 import { lstat, mkdir, readFile, rename, rm, writeFile, readdir, mkdtemp } from 'node:fs/promises';
 import * as path from 'node:path';
 import { unzipSync } from 'fflate';
-import { safePath, resourceUrl, parseCatalogue, type Tp, type FileResource } from './core';
+import { safePath, resourceUrl, parseCatalogue, type Tp, type FileResource, type TestSummary } from './core';
 
 export const limit = 100 * 1024 * 1024;
 export const defaultCMakefile =
@@ -42,7 +42,26 @@ async function exists(file: string): Promise<boolean> {
   try { await lstat(file); return true; } catch (error) { if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false; throw error; }
 }
 
-export interface Started { tp: Tp; directory: string }
+export interface Started { tp: Tp; directory: string; testSummary?: TestSummary }
+
+async function readTestSummary(directory: string): Promise<TestSummary | undefined> {
+  try {
+    const data = JSON.parse(await readFile(path.join(directory, '.mpi/tests-result.json'), 'utf8'));
+    if (data && typeof data.passed === 'number' && typeof data.total === 'number' && Array.isArray(data.results)) {
+      return data as TestSummary;
+    }
+  } catch { /* absent ou illisible */ }
+  return undefined;
+}
+
+export async function saveTestSummary(directory: string, summary: TestSummary): Promise<void> {
+  const dir = path.join(directory, '.mpi');
+  await mkdir(dir, { recursive: true });
+  const temp = path.join(dir, `.tests-result-${Date.now()}.tmp`);
+  await writeFile(temp, JSON.stringify(summary));
+  await rename(temp, path.join(dir, 'tests-result.json'));
+}
+
 export async function listStarted(root: string): Promise<Started[]> {
   if (!await exists(root)) return [];
   const result: Started[] = [];
@@ -52,7 +71,7 @@ export async function listStarted(root: string): Promise<Started[]> {
     try {
       const text = await readFile(path.join(directory, '.mpi-tp.json'), 'utf8');
       const tp = parseCatalogue(text)[0];
-      if (tp && tp.id === entry.name) result.push({ tp, directory });
+      if (tp && tp.id === entry.name) result.push({ tp, directory, testSummary: await readTestSummary(directory) });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw new Error(`TP commencé illisible (${entry.name}) : ${error}`);
     }
@@ -92,6 +111,14 @@ export async function install(tp: Tp, root: string, site: string, fetchFile = do
     if ((tp.langages.includes('C') || [...used].some(name => name.endsWith('.c'))) && !used.has('Makefile') && !used.has('makefile')) {
       await save('Makefile', Buffer.from(defaultCMakefile, 'utf8'));
     }
+    if (tp.tp.tests?.length) {
+      for (const file of tp.tp.tests) {
+        safePath(file.chemin);
+        const output = path.join(temporary, '.mpi/tests', file.chemin);
+        await mkdir(path.dirname(output), { recursive: true });
+        await writeFile(output, await fetchFile(resourceUrl(file.url, site)), { flag: 'wx' });
+      }
+    }
     await writeFile(path.join(temporary, '.mpi-tp.json'), JSON.stringify([{ ...tp, type: 'tp' }]));
     // Ne jamais remplacer un dossier créé pendant le téléchargement.
     if (await exists(directory)) throw new Error('Le TP a été créé pendant le téléchargement. Relancer son ouverture.');
@@ -116,6 +143,25 @@ export async function correctedCode(files: FileResource[], directory: string, si
     }
     await rename(temporary, root);
     return outputs;
+  } finally { await rm(temporary, { recursive: true, force: true }); }
+}
+
+export async function ensureTests(files: FileResource[], directory: string, site: string, fetchFile = download): Promise<string[]> {
+  const root = path.join(directory, '.mpi/tests');
+  const expected = files.map(file => { safePath(file.chemin); return path.join(root, file.chemin); });
+  if (await Promise.all(expected.map(exists)).then(list => list.every(Boolean))) return expected;
+  await mkdir(path.join(directory, '.mpi'), { recursive: true });
+  const temporary = await mkdtemp(path.join(directory, '.mpi/.tests-'));
+  try {
+    for (const file of files) {
+      safePath(file.chemin);
+      const output = path.join(temporary, file.chemin);
+      await mkdir(path.dirname(output), { recursive: true });
+      await writeFile(output, await fetchFile(resourceUrl(file.url, site)), { flag: 'wx' });
+    }
+    await rm(root, { recursive: true, force: true });
+    await rename(temporary, root);
+    return expected;
   } finally { await rm(temporary, { recursive: true, force: true }); }
 }
 

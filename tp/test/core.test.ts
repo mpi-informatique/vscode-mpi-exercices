@@ -4,8 +4,9 @@ import { mkdtemp, mkdir, readFile, writeFile, rm, readdir } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { zipSync, strToU8 } from 'fflate';
-import { parseCatalogue, parseCourse, canCorrect, contestLabel, displayTitle, facetValues, formatCourseTpTitle, formatFilters, searchTp, safePath, resourceUrl } from '../src/core';
-import { defaultCMakefile, install, listStarted, removeStarted, unzip } from '../src/storage';
+import { parseCatalogue, parseCourse, canCorrect, contestLabel, displayTitle, facetValues, formatCourseTpTitle, formatFilters, formatScore, parseTestOutput, searchTp, safePath, resourceUrl } from '../src/core';
+import { defaultCMakefile, ensureTests, install, listStarted, removeStarted, saveTestSummary, unzip } from '../src/storage';
+import { runTpTests } from '../src/runner';
 const tp = parseCatalogue(JSON.stringify([{ type: 'tp', id: 'tp-test', titre: 'Équivalence des automates', fichier: 'langages/tp-test.typ', chapitres: ['automates-finis'], langages: ['OCaml'], niveaux: ['MPI'], algorithmes: [], structures: [], difficulte: 2, concours: { nom: 'CCINP', filiere: 'MPI', oral: true }, pdfs: { enonce: 'pdf/enonce.pdf', corrige: 'pdf/corrige.pdf' }, tp: { ouvrir: 'main.ml', fichiers: [{ url: 'main.ml', chemin: 'main.ml' }, { url: 'data.zip', chemin: 'data.zip', extraire: 'donnees' }], corrige: [] } }]))[0];
 
 test('menu : rubrique TP, sous-rubriques, liens et publication des corrigés', () => {
@@ -101,5 +102,53 @@ test('suppression d’un TP commencé et refus des dossiers non gérés', async 
     await removeStarted(tp.id, root);
     assert.deepEqual(await listStarted(root), []);
     assert.deepEqual(await readdir(root), ['perso']);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('exécution unifiée des tests C et OCaml, isolation des échecs et persistance du score', async () => {
+  assert.deepEqual(parseTestOutput('bruit\n[TEST] PASS q1\n[TEST] FAIL q2 : assert\n'), [
+    { name: 'q1', ok: true, detail: undefined },
+    { name: 'q2', ok: false, detail: 'assert' },
+  ]);
+  assert.equal(formatScore({ passed: 2, total: 3, results: [] }), '67 %');
+  assert.equal(formatScore({ passed: 0, total: 0, results: [], error: 'syntax' }), 'Erreur');
+
+  const root = await mkdtemp(path.join(tmpdir(), 'tp-runner-'));
+  try {
+    // Pilote C : q1 passe, q2 échoue (assert), q3 segfault -> 1/3 (33 %)
+    const tpC = parseCatalogue(JSON.stringify([{
+      ...tp, type: 'tp', id: 'tp-c-test', langages: ['C'],
+      tp: { ouvrir: 'main.c', fichiers: [{ url: 'main.c', chemin: 'main.c' }], corrige: [], tests: [{ url: 'tests.c', chemin: 'tests.c' }] },
+    }]))[0];
+    const studentC = '#include <stdio.h>\nint f1(void) { return 42; }\nint f2(void) { return 0; }\nint f3(void) { volatile int *p = 0; return *p; }\n#ifndef TP_TEST\nint main(void) { return 0; }\n#endif\n';
+    const testsC = '#include <assert.h>\n#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\nstatic void t1(void) { assert(f1() == 42); }\nstatic void t2(void) { assert(f2() == 1); }\nstatic void t3(void) { assert(f3() == 0); }\nint main(int argc, char **argv) { const char *n[] = {"q1","q2","q3"}; void (*f[])(void) = {t1,t2,t3}; if (argc == 2 && strcmp(argv[1], "--list") == 0) { for (int i = 0; i < 3; i++) printf("%s\\n", n[i]); return 0; } int i = atoi(argv[1]); f[i](); printf("[TEST] PASS %s\\n", n[i]); return 0; }\n';
+    const resC: Record<string, Uint8Array> = { 'enonce.pdf': strToU8('%PDF-1.4'), 'main.c': strToU8(studentC), 'tests.c': strToU8(testsC) };
+    const recC = await install(tpC, root, 'https://mpi.test/', async u => resC[u.split('/').pop()!]!);
+    const filesC = await ensureTests(tpC.tp.tests!, recC.directory, 'https://mpi.test/');
+    const sumC = await runTpTests(recC, filesC);
+    assert.equal(sumC.total, 3);
+    assert.equal(sumC.passed, 1);
+    assert.equal(sumC.results[0].ok, true);
+    assert.equal(sumC.results[1].ok, false);
+    assert.equal(sumC.results[2].ok, false);
+    await saveTestSummary(recC.directory, sumC);
+    const listed = await listStarted(root);
+    assert.equal(listed.find(r => r.tp.id === 'tp-c-test')?.testSummary?.passed, 1);
+
+    // Pilote OCaml : q1 passe, q2 failwith TODO -> 1/2 (50 %)
+    const tpMl = parseCatalogue(JSON.stringify([{
+      ...tp, type: 'tp', id: 'tp-ml-test', langages: ['OCaml'],
+      tp: { ouvrir: 'main.ml', fichiers: [{ url: 'main.ml', chemin: 'main.ml' }], corrige: [], tests: [{ url: 'tests.ml', chemin: 'tests.ml' }] },
+    }]))[0];
+    const studentMl = 'let double x = 2 * x\nlet triple _ = failwith "TODO"\n';
+    const testsMl = 'let run n f = try f (); Printf.printf "[TEST] PASS %s\\n%!" n; true with e -> Printf.printf "[TEST] FAIL %s : %s\\n%!" n (Printexc.to_string e); false\nlet () = let ok = run "double" (fun () -> assert (double 3 = 6)) && run "triple" (fun () -> assert (triple 3 = 9)) in if not ok then exit 1\n';
+    const resMl: Record<string, Uint8Array> = { 'enonce.pdf': strToU8('%PDF-1.4'), 'main.ml': strToU8(studentMl), 'tests.ml': strToU8(testsMl) };
+    const recMl = await install(tpMl, root, 'https://mpi.test/', async u => resMl[u.split('/').pop()!]!);
+    const filesMl = await ensureTests(tpMl.tp.tests!, recMl.directory, 'https://mpi.test/');
+    const sumMl = await runTpTests(recMl, filesMl);
+    if (!sumMl.error?.includes('introuvable')) {
+      assert.equal(sumMl.total, 2);
+      assert.equal(sumMl.passed, 1);
+    }
   } finally { await rm(root, { recursive: true, force: true }); }
 });

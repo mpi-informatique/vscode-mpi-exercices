@@ -68,6 +68,7 @@ export async function run() {
   const commands = await vscode.commands.getCommands(true);
   assert(commands.includes('mpiTp.remove'));
   assert(commands.includes('mpiTp.filters'));
+  assert(commands.includes('mpiTp.test'));
   await vscode.commands.executeCommand('mpiTp.search');
   await vscode.commands.executeCommand('workbench.action.closeQuickOpen');
 }

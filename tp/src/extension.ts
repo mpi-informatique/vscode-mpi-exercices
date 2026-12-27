@@ -3,10 +3,11 @@ import * as path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import {
   parseCatalogue, parseCourse, canCorrect, contestLabel, displayTitle, facetValues,
-  facets, formatCourseTpTitle, formatFilters, hasActiveFilters, labels, matchesTp, searchTp,
-  type Tp, type CourseEntry, type Filters,
+  facets, formatCourseTpTitle, formatFilters, formatScore, hasActiveFilters, labels, matchesTp, searchTp,
+  type Tp, type CourseEntry, type Filters, type TestSummary,
 } from './core';
-import { download, install, listStarted, correctedCode, removeStarted, type Started } from './storage';
+import { download, install, listStarted, correctedCode, ensureTests, removeStarted, saveTestSummary, type Started } from './storage';
+import { runTpTests } from './runner';
 import { Previews } from './preview';
 
 type Section = 'started' | 'course' | 'all';
@@ -45,11 +46,21 @@ export async function activate(context: vscode.ExtensionContext) {
     if (match) trackRecent(match.tp.id);
   };
   context.subscriptions.push(vscode.window.onDidChangeActiveTextEditor(trackEditor));
-  const itemDescription = (tp: Tp) => [tp.concours?.nom, tp.langages.join(', ')].filter(Boolean).join(' · ');
+  const itemDescription = (tp: Tp, record?: Started) => [record ? formatScore(record.testSummary) : undefined, tp.concours?.nom, tp.langages.join(', ')].filter(Boolean).join(' · ');
+  const testTooltip = (summary?: TestSummary): string | undefined => {
+    if (!summary) return undefined;
+    if (summary.error && !summary.total) return `Tests : erreur\n${summary.error.split(/\r?\n/)[0]}`;
+    const header = `Tests : ${summary.passed}/${summary.total} (${formatScore(summary)})`;
+    return [header, ...summary.results.map(r => `${r.ok ? '✓' : '✗'} ${r.name}${r.detail ? ` : ${r.detail}` : ''}`)].join('\n');
+  };
+  const tpTests = (tp: Tp, record?: Started) => (current(tp.id)?.tp.tests ?? tp.tp.tests ?? record?.tp.tp.tests);
   const asItem = (tp: Tp, record?: Started): Item => {
     const title = displayTitle(tp, course);
-    return { label: title, description: itemDescription(tp), tooltip: [title, contestLabel(tp.concours), ...tp.chapitres, record?.directory].filter(Boolean).join('\n'),
-      id: tp.id, tp, record, contextValue: record ? 'tpStarted' : 'tp', iconPath: new vscode.ThemeIcon(record ? 'edit' : 'file-code'),
+    const testable = Boolean(tpTests(tp, record)?.length);
+    const allPassed = Boolean(record?.testSummary && record.testSummary.total > 0 && record.testSummary.passed === record.testSummary.total);
+    return { label: title, description: itemDescription(tp, record), tooltip: [title, contestLabel(tp.concours), testTooltip(record?.testSummary), ...tp.chapitres, record?.directory].filter(Boolean).join('\n'),
+      id: tp.id, tp, record, contextValue: record ? (testable ? 'tpStartedTestable' : 'tpStarted') : 'tp',
+      iconPath: allPassed ? new vscode.ThemeIcon('pass', new vscode.ThemeColor('testing.iconPassed')) : new vscode.ThemeIcon(record ? 'edit' : 'file-code'),
       command: { command: 'mpiTp.open', title: 'Ouvrir le TP', arguments: [tp.id] } };
   };
   const courseList = () => (course ?? []).map((entry, index) => ({ entry, index, tp: entries.find(tp => tp.id === entry.id) }));
@@ -240,10 +251,66 @@ export async function activate(context: vscode.ExtensionContext) {
     else filters[key] = value.value;
     updateViews();
   }
+  async function runTestsFor(target?: string | Item): Promise<TestSummary | undefined> {
+    await loading;
+    started = await listStarted(root());
+    let record: Started | undefined;
+    if (typeof target === 'string') record = started.find(item => item.tp.id === target);
+    else if (target) record = target.record ?? started.find(item => item.tp.id === target.tp?.id);
+    else if (active && tpTests(active.tp, active)?.length) record = started.find(item => item.tp.id === active!.tp.id);
+    else {
+      const testable = started.filter(item => tpTests(item.tp, item)?.length);
+      if (!testable.length) { void vscode.window.showInformationMessage('Aucun TP commencé ne dispose de tests automatiques.'); return undefined; }
+      const picked = await vscode.window.showQuickPick(
+        testable.map(item => {
+          const tp = current(item.tp.id) ?? item.tp;
+          return { label: displayTitle(tp, course), description: itemDescription(tp, item), detail: item.directory, item };
+        }),
+        { title: 'Tester un TP commencé', placeHolder: 'Choisir le TP à tester' },
+      );
+      record = picked?.item;
+    }
+    if (!record) return undefined;
+    const tp = current(record.tp.id) ?? record.tp;
+    const files = tpTests(tp, record);
+    if (!files?.length) throw new Error('Ce TP ne propose pas de tests automatiques.');
+    const prefix = record.directory.endsWith(path.sep) ? record.directory : record.directory + path.sep;
+    for (const doc of vscode.workspace.textDocuments) {
+      if (doc.isDirty && doc.uri.scheme === 'file' && (doc.uri.fsPath === record.directory || doc.uri.fsPath.startsWith(prefix))) {
+        await doc.save();
+      }
+    }
+    const title = displayTitle(tp, course);
+    const summary = await vscode.window.withProgress(
+      { location: vscode.ProgressLocation.Notification, title: `Tests : ${title}` },
+      async () => {
+        const localTests = await ensureTests(files, record!.directory, site());
+        return runTpTests(record!, localTests);
+      },
+    );
+    await saveTestSummary(record.directory, summary);
+    started = await listStarted(root());
+    updateViews();
+
+    output.appendLine(`\n=== Tests : ${title} ===`);
+    if (summary.error && !summary.total) {
+      output.appendLine(summary.error);
+      const choice = await vscode.window.showErrorMessage(`${title} : échec des tests.`, 'Détails');
+      if (choice === 'Détails') output.show(true);
+    } else {
+      for (const r of summary.results) output.appendLine(`${r.ok ? '✓' : '✗'} ${r.name}${r.detail ? ` : ${r.detail}` : ''}`);
+      const pct = formatScore(summary);
+      const msg = `${title} : ${summary.passed}/${summary.total} tests réussis (${pct}).`;
+      const show = summary.passed === summary.total ? vscode.window.showInformationMessage : vscode.window.showWarningMessage;
+      void show(msg, 'Détails').then(choice => { if (choice === 'Détails') output.show(true); });
+    }
+    return summary;
+  }
   const register = (name: string, action: (...args: any[]) => unknown) => context.subscriptions.push(vscode.commands.registerCommand(`mpiTp.${name}`, (...args) => Promise.resolve().then(() => action(...args)).catch(report)));
   register('refresh', refresh);
   register('open', (id?: string) => serialize(() => open(id)));
   register('remove', (target?: string | Item) => serialize(() => remove(target)));
+  register('test', (target?: string | Item) => serialize(() => runTestsFor(target)));
   register('search', search);
   register('filters', chooseFilter);
   register('resetSearch', () => { filters = {}; updateViews(); });

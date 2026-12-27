@@ -25,6 +25,7 @@
       {"command": "mpiTp.filters", "title": "Filtrer les TP", "icon": "$(filter)"},
       {"command": "mpiTp.resetSearch", "title": "Annuler les filtres", "icon": "$(close)"},
       {"command": "mpiTp.correction", "title": "MPI : ouvrir le code corrigé du TP"},
+      {"command": "mpiTp.test", "title": "MPI : tester le TP", "icon": "$(beaker)"},
       {"command": "mpiTp.remove", "title": "MPI : supprimer un TP commencé", "icon": "$(trash)"}
     ],
     "menus": {
@@ -35,8 +36,10 @@
         {"command": "mpiTp.refresh", "when": "view =~ /^mpiTp\\./", "group": "navigation@4"}
       ],
       "view/item/context": [
-        {"command": "mpiTp.remove", "when": "view == mpiTp.started && viewItem == tpStarted", "group": "inline"},
-        {"command": "mpiTp.remove", "when": "view =~ /^mpiTp\\./ && viewItem == tpStarted", "group": "navigation"}
+        {"command": "mpiTp.test", "when": "view == mpiTp.started && viewItem == tpStartedTestable", "group": "inline@1"},
+        {"command": "mpiTp.remove", "when": "view == mpiTp.started && viewItem =~ /^tpStarted/", "group": "inline@2"},
+        {"command": "mpiTp.test", "when": "view =~ /^mpiTp\\./ && viewItem == tpStartedTestable", "group": "navigation@1"},
+        {"command": "mpiTp.remove", "when": "view =~ /^mpiTp\\./ && viewItem =~ /^tpStarted/", "group": "navigation@2"}
       ]
     },
     "keybindings": [

@@ -2,7 +2,7 @@
 
 Extension VS Code utilisable en local et dans le Codespace de `tp-environnement`.
 
-- **TP commencés** retrouve les travaux téléchargés dans le dossier `tp/` du workspace. Les fichiers personnels ne sont jamais remplacés lors d'une reprise ; un TP commencé peut être supprimé avec confirmation (icône corbeille, menu contextuel ou commande **MPI : supprimer un TP commencé**).
+- **TP commencés** retrouve les travaux téléchargés dans le dossier `tp/` du workspace. Les fichiers personnels ne sont jamais remplacés lors d'une reprise ; un TP commencé peut être testé s'il déclare une suite de tests (bouton fiole / **MPI : tester le TP**, affichant le pourcentage de réussite) ou supprimé avec confirmation (icône corbeille, menu contextuel ou commande **MPI : supprimer un TP commencé**).
 - **TP du cours** suit la rubrique `- TP` de `cours/pages-typst.md`, avec son ordre, sa numérotation (`TP 1 – …`, `TP 2 – …`) et ses titres facultatifs.
 - **Autres TP** affiche les documents de type `tp` du catalogue d'`exercices/web` qui ne figurent pas dans **TP du cours** (avec le nom du concours s'il provient d'un concours).
 - **Recherche et filtres** : la loupe (ou `F2`) recherche par titre, numéro de TP, chemin, concours, chapitre, algorithme, structure, niveau ou langage sans tenir compte des accents, en priorisant les TP ouverts, récents puis commencés. L'entonnoir (ou `F3`) filtre les vues par facette et difficulté maximale ; la croix annule les filtres actifs.
