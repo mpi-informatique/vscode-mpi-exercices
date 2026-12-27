@@ -226,6 +226,68 @@ export function tpPriority(id: string, opened: ReadonlySet<string>, recent: read
   return 2 * recent.length + 1 + (started.has(id) ? 0 : 1);
 }
 
+export const MPI_CHAPTERS: ReadonlySet<string> = new Set([
+  'langages-reguliers',
+  'automates-finis',
+  'grammaires-non-contextuelles',
+  'decidabilite-et-classes-de-complexite',
+  'algorithme-probabiliste',
+  'algorithme-approximation',
+  'arbre-couvrant-minimum',
+  'couplage',
+  'intelligence-artificielle',
+  'jeux',
+  'concurrence',
+  'deduction-naturelle',
+]);
+
+export function parseCatalogChapters(text: string): Map<string, string[]> {
+  const entries = JSON.parse(text);
+  const map = new Map<string, string[]>();
+  if (!Array.isArray(entries)) return map;
+  for (const entry of entries) {
+    if (entry && typeof entry.id === 'string' && Array.isArray(entry.chapitres) && entry.chapitres.every((c: unknown) => typeof c === 'string')) {
+      map.set(entry.id, entry.chapitres);
+    }
+  }
+  return map;
+}
+
+export function parsePublishedIds(markdown: string): Set<string> {
+  const lines = markdown.split(/\r?\n/);
+  const result = new Set<string>();
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line.trim() || /^\s*#/.test(line) || /^- /.test(line)) continue;
+    const item = /^( +)- (.+?)\s*$/.exec(line);
+    if (!item) continue;
+    const next = lines.slice(i + 1).find(l => l.trim() && !/^\s*#/.test(l));
+    const nextIndent = next ? /^( +)- /.exec(next)?.[1].length ?? 0 : 0;
+    if (nextIndent > item[1].length) continue;
+    const entry = /^(?:\[[^\]]+\]\(([a-z0-9][a-z0-9-]*)\)|([a-z0-9][a-z0-9-]*))(?:\s*:\s*cor)?$/.exec(item[2]);
+    if (entry) result.add(entry[1] || entry[2]);
+  }
+  return result;
+}
+
+export function seenChapters(
+  publishedIds: ReadonlySet<string> | undefined,
+  catalogChapters: ReadonlyMap<string, readonly string[]>,
+): Set<string> | undefined {
+  if (publishedIds === undefined) return undefined;
+  const seen = new Set<string>();
+  for (const id of publishedIds) {
+    const chapters = catalogChapters.get(id);
+    if (chapters) for (const ch of chapters) seen.add(ch);
+  }
+  return seen;
+}
+
+export function isTpFeasible(tp: Pick<Tp, 'chapitres'>, seen: ReadonlySet<string> | undefined): boolean {
+  if (seen === undefined) return true;
+  return tp.chapitres.every(ch => !MPI_CHAPTERS.has(ch) || seen.has(ch));
+}
+
 export function searchTp(
   entries: Tp[],
   query: string,

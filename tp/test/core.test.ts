@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, writeFile, rm, readdir } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { zipSync, strToU8 } from 'fflate';
-import { parseCatalogue, parseCourse, canCorrect, contestLabel, displayTitle, facetValues, formatCourseTpTitle, formatFilters, formatScore, formatTestTerminal, parseTestOutput, searchTp, safePath, resourceUrl, shortenTitle, terminalHint } from '../src/core';
+import { parseCatalogue, parseCatalogChapters, parseCourse, parsePublishedIds, canCorrect, contestLabel, displayTitle, facetValues, formatCourseTpTitle, formatFilters, formatScore, formatTestTerminal, isTpFeasible, parseTestOutput, searchTp, seenChapters, safePath, resourceUrl, shortenTitle, terminalHint } from '../src/core';
 import { defaultCMakefile, ensureTests, install, listStarted, removeStarted, saveTestSummary, unzip } from '../src/storage';
 import { runTpTests } from '../src/runner';
 const tp = parseCatalogue(JSON.stringify([{ type: 'tp', id: 'tp-test', titre: 'Équivalence des automates', fichier: 'langages/tp-test.typ', chapitres: ['automates-finis'], langages: ['OCaml'], niveaux: ['MPI'], algorithmes: [], structures: [], difficulte: 2, concours: { nom: 'CCINP', filiere: 'MPI', oral: true }, pdfs: { enonce: 'pdf/enonce.pdf', corrige: 'pdf/corrige.pdf' }, tp: { ouvrir: 'main.ml', fichiers: [{ url: 'main.ml', chemin: 'main.ml' }, { url: 'data.zip', chemin: 'data.zip', extraire: 'donnees' }], corrige: [] } }]))[0];
@@ -21,6 +21,50 @@ test('menu : rubrique TP, sous-rubriques, liens et publication des corrigés', (
   assert.equal(formatCourseTpTitle('Appartenance à NP', 5), 'TP 5 – Appartenance à NP');
   assert.equal(displayTitle(tp, course), 'TP 1 – Automates');
   assert.equal(displayTitle({ id: 'tp-autre', titre: 'Autre sujet' }, course), 'Autre sujet');
+});
+
+test('filtrage des TP faisables selon les chapitres publiés dans le cours', () => {
+  const menu = [
+    '- DS',
+    '  - [DM 1](dm-1): cor',
+    '  - [DS 1](doc:ds/ds1)',
+    '- TP',
+    '  - [Lien](https://example.org)',
+    '  - tp-automates: cor',
+    '- Langages',
+    '  - Automates',
+    '    - cours-automates',
+    '    - td-automate: cor',
+    '  # commentaire',
+    '- Algorithmique',
+    '  - cours-complexite',
+  ].join('\n');
+  const ids = parsePublishedIds(menu);
+  assert.deepEqual([...ids].sort(), ['cours-automates', 'cours-complexite', 'dm-1', 'td-automate', 'tp-automates']);
+
+  const catalog = JSON.stringify([
+    { id: 'cours-automates', chapitres: ['automates-finis'] },
+    { id: 'cours-complexite', chapitres: ['decidabilite-et-classes-de-complexite'] },
+    { id: 'autre-sans-chapitres' },
+  ]);
+  const map = parseCatalogChapters(catalog);
+  assert.deepEqual(map.get('cours-automates'), ['automates-finis']);
+  assert.equal(map.has('autre-sans-chapitres'), false);
+
+  const seen = seenChapters(ids, map);
+  assert.deepEqual([...seen!].sort(), ['automates-finis', 'decidabilite-et-classes-de-complexite']);
+
+  // TP MP2I toujours faisable même avec un menu vide.
+  const emptySeen = seenChapters(new Set(), map);
+  assert.equal(isTpFeasible({ chapitres: ['graphes', 'algorithmique', 'structures'] }, emptySeen), true);
+  assert.equal(isTpFeasible({ chapitres: ['automates-finis'] }, emptySeen), false);
+
+  // Déblocage dès qu'un cours/TD/TP du même chapitre apparaît.
+  assert.equal(isTpFeasible({ chapitres: ['automates-finis', 'graphes'] }, seen), true);
+  assert.equal(isTpFeasible({ chapitres: ['algorithme-probabiliste', 'decidabilite-et-classes-de-complexite'] }, seen), false);
+
+  // Mode hors ligne : ne rien masquer.
+  assert.equal(isTpFeasible({ chapitres: ['algorithme-probabiliste'] }, seenChapters(undefined, map)), true);
 });
 
 test('recherche commune : accents, mots, concours, filtres, priorité et numéro de TP', () => {

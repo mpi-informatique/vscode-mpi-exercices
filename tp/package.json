@@ -26,14 +26,23 @@
       {"command": "mpiTp.resetSearch", "title": "Annuler les filtres", "icon": "$(close)"},
       {"command": "mpiTp.correction", "title": "MPI : ouvrir le code corrigé du TP"},
       {"command": "mpiTp.test", "title": "MPI : tester le TP", "icon": "$(beaker)"},
-      {"command": "mpiTp.remove", "title": "MPI : supprimer un TP commencé", "icon": "$(trash)"}
+      {"command": "mpiTp.remove", "title": "MPI : supprimer un TP commencé", "icon": "$(trash)"},
+      {"command": "mpiTp.showAllTps", "title": "Afficher tous les TP (y compris chapitres non vus)", "icon": "$(eye)"},
+      {"command": "mpiTp.showSeenOnly", "title": "N'afficher que les TP faisables avec le cours", "icon": "$(eye-closed)"},
+      {"command": "mpiTp.toggleSeen", "title": "MPI : basculer l'affichage des TP non vus"}
     ],
     "menus": {
       "view/title": [
+        {"command": "mpiTp.showAllTps", "when": "view == mpiTp.all && mpiTp.onlySeen", "group": "navigation@0"},
+        {"command": "mpiTp.showSeenOnly", "when": "view == mpiTp.all && !mpiTp.onlySeen", "group": "navigation@0"},
         {"command": "mpiTp.search", "when": "view =~ /^mpiTp\\.(course|all)$/", "group": "navigation@1"},
         {"command": "mpiTp.filters", "when": "view =~ /^mpiTp\\.(course|all)$/", "group": "navigation@2"},
         {"command": "mpiTp.resetSearch", "when": "view =~ /^mpiTp\\.(course|all)$/ && mpiTp.searchActive", "group": "navigation@3"},
         {"command": "mpiTp.refresh", "when": "view =~ /^mpiTp\\./", "group": "navigation@4"}
+      ],
+      "commandPalette": [
+        {"command": "mpiTp.showAllTps", "when": "false"},
+        {"command": "mpiTp.showSeenOnly", "when": "false"}
       ],
       "view/item/context": [
         {"command": "mpiTp.test", "when": "view == mpiTp.started && viewItem == tpStartedTestable", "group": "inline@1"},
