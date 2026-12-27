@@ -3,8 +3,8 @@
 Extension VS Code utilisable en local et dans le Codespace de `tp-environnement`.
 
 - **TP commencés** retrouve les travaux téléchargés dans le dossier `tp/` du workspace. Les fichiers personnels ne sont jamais remplacés lors d'une reprise ; un TP commencé peut être supprimé avec confirmation (icône corbeille, menu contextuel ou commande **MPI : supprimer un TP commencé**).
-- **TP du cours** suit la rubrique `- TP` de `cours/pages-typst.md`, avec son ordre et ses titres facultatifs.
-- **Tous les TP** affiche les documents de type `tp` du catalogue d'`exercices/web` (avec le nom du concours s'il provient d'un concours). La loupe (ou F2 dans le panneau) cherche par titre, chemin, concours, chapitre, niveau ou langage, sans tenir compte des accents. Les TP commencés sont prioritaires. La recherche filtre aussi la section ; la gomme l'efface.
+- **TP du cours** suit la rubrique `- TP` de `cours/pages-typst.md`, avec son ordre, sa numérotation (`TP 1 – …`, `TP 2 – …`) et ses titres facultatifs.
+- **Autres TP** affiche les documents de type `tp` du catalogue d'`exercices/web` qui ne figurent pas dans **TP du cours** (avec le nom du concours s'il provient d'un concours). La loupe (ou F2 dans le panneau) cherche par titre, chemin, concours, chapitre, niveau ou langage, sans tenir compte des accents. Les TP commencés sont prioritaires. La recherche filtre aussi la section ; la gomme l'efface.
 
 Cliquer sur un TP télécharge l'énoncé PDF, le squelette et les ressources, puis ouvre le squelette à gauche et l'énoncé à droite. Les ZIP sont conservés et extraits uniquement lorsque leur manifeste le demande. Un téléchargement interrompu ne crée pas un TP commencé.
 

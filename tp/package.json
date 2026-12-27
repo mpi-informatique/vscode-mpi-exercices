@@ -16,7 +16,7 @@
     "views": {"mpiTp": [
       {"id": "mpiTp.started", "name": "TP commencés"},
       {"id": "mpiTp.course", "name": "TP du cours"},
-      {"id": "mpiTp.all", "name": "Tous les TP"}
+      {"id": "mpiTp.all", "name": "Autres TP"}
     ]},
     "commands": [
       {"command": "mpiTp.open", "title": "MPI : ouvrir un TP"},

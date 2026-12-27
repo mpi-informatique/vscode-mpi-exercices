@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, writeFile, rm, readdir } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { zipSync, strToU8 } from 'fflate';
-import { parseCatalogue, parseCourse, canCorrect, searchTp, safePath, resourceUrl } from '../src/core';
+import { parseCatalogue, parseCourse, canCorrect, displayTitle, formatCourseTpTitle, searchTp, safePath, resourceUrl } from '../src/core';
 import { install, listStarted, removeStarted, unzip } from '../src/storage';
 const tp = parseCatalogue(JSON.stringify([{ type: 'tp', id: 'tp-test', titre: 'Équivalence des automates', fichier: 'langages/tp-test.typ', chapitres: ['automates-finis'], langages: ['OCaml'], niveaux: ['MPI'], algorithmes: [], structures: [], difficulte: 2, concours: { nom: 'CCINP', filiere: 'MPI', oral: true }, pdfs: { enonce: 'pdf/enonce.pdf', corrige: 'pdf/corrige.pdf' }, tp: { ouvrir: 'main.ml', fichiers: [{ url: 'main.ml', chemin: 'main.ml' }, { url: 'data.zip', chemin: 'data.zip', extraire: 'donnees' }], corrige: [] } }]))[0];
 
@@ -15,6 +15,11 @@ test('menu : rubrique TP, sous-rubriques, liens et publication des corrigés', (
   assert(!canCorrect(tp, [{ id: tp.id, cor: false }]));
   assert(canCorrect(tp, []));
   assert(!canCorrect(tp, undefined));
+  assert.equal(formatCourseTpTitle('TP – Automates', 1), 'TP 1 – Automates');
+  assert.equal(formatCourseTpTitle('TP 9 : Graphes', 2), 'TP 2 – Graphes');
+  assert.equal(formatCourseTpTitle('Appartenance à NP', 5), 'TP 5 – Appartenance à NP');
+  assert.equal(displayTitle(tp, course), 'TP 1 – Automates');
+  assert.equal(displayTitle({ id: 'tp-autre', titre: 'Autre sujet' }, course), 'Autre sujet');
 });
 
 test('recherche commune : accents, mots, concours, chapitre et langage', () => {

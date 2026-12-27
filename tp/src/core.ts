@@ -89,6 +89,17 @@ export function canCorrect(tp: Tp, course: CourseEntry[] | undefined): boolean {
   return !entry || entry.cor;
 }
 
+export function formatCourseTpTitle(title: string, number: number): string {
+  const base = title.replace(/^TP(?:\s+\d+)?(?:\s*[–—:-]\s*|\s+|$)/i, '').trim();
+  return base ? `TP ${number} – ${base}` : `TP ${number}`;
+}
+
+export function displayTitle(tp: Pick<Tp, 'id' | 'titre'>, course: CourseEntry[] | undefined): string {
+  const index = course?.findIndex(entry => entry.id === tp.id) ?? -1;
+  if (index < 0) return tp.titre;
+  return formatCourseTpTitle(course![index].title ?? tp.titre, index + 1);
+}
+
 export function searchTp(entries: Tp[], query: string, started: ReadonlySet<string> = new Set()): Tp[] {
   return entries.filter(tp => matches({ ...tp, difficulte: tp.difficulte ?? 1, duree: null, concours: tp.concours ?? null } as Exercise, query, {}))
     .sort((a, b) => Number(started.has(b.id)) - Number(started.has(a.id)) || a.titre.localeCompare(b.titre, 'fr', { numeric: true }));
