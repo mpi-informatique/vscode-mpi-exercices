@@ -170,6 +170,23 @@ export function terminalHint(tp: Pick<Tp, 'langages' | 'tp'>): string | undefine
   return undefined;
 }
 
+export function formatTestTerminal(title: string, summary: TestSummary): string {
+  const crlf = (s: string) => s.replace(/\r?\n/g, '\r\n');
+  const lines = [`\x1b[1m=== Tests : ${title} ===\x1b[0m`, ''];
+  if (summary.error && !summary.total) {
+    lines.push('\x1b[31mÉchec des tests\x1b[0m', crlf(summary.error));
+  } else {
+    for (const r of summary.results) {
+      const icon = r.ok ? '\x1b[32m✓\x1b[0m' : '\x1b[31m✗\x1b[0m';
+      const detail = r.detail ? (r.ok ? ` \x1b[2m: ${crlf(r.detail)}\x1b[0m` : ` : ${crlf(r.detail)}`) : '';
+      lines.push(`${icon} ${r.name}${detail}`);
+    }
+    const color = summary.passed === summary.total ? '\x1b[1;32m' : '\x1b[1;33m';
+    lines.push('', `${color}${summary.passed}/${summary.total} tests réussis (${formatScore(summary)})\x1b[0m`);
+  }
+  return lines.join('\r\n') + '\r\n';
+}
+
 export function tpPriority(id: string, opened: ReadonlySet<string>, recent: readonly string[], started: ReadonlySet<string>): number {
   const index = recent.indexOf(id);
   if (opened.has(id)) return index < 0 ? recent.length : index;

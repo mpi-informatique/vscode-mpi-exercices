@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import {
   parseCatalogue, parseCourse, canCorrect, contestLabel, displayTitle, facetValues,
-  facets, formatCourseTpTitle, formatFilters, formatScore, hasActiveFilters, labels, matchesTp, searchTp, terminalHint,
+  facets, formatCourseTpTitle, formatFilters, formatScore, formatTestTerminal, hasActiveFilters, labels, matchesTp, searchTp, terminalHint,
   type Tp, type CourseEntry, type Filters, type TestSummary,
 } from './core';
 import { download, install, listStarted, correctedCode, ensureTests, removeStarted, saveTestSummary, type Started } from './storage';
@@ -17,13 +17,20 @@ export async function activate(context: vscode.ExtensionContext) {
   const output = vscode.window.createOutputChannel('TP MPI');
   const previews = new Previews(context);
   const terminals = new Map<string, vscode.Terminal>();
+  const testTerminals = new Map<string, { terminal: vscode.Terminal; write: (text: string) => void }>();
   const change = new vscode.EventEmitter<void>();
   context.subscriptions.push(
     output, previews, change,
     vscode.window.onDidCloseTerminal(closed => {
       for (const [dir, term] of terminals) if (term === closed) terminals.delete(dir);
+      for (const [dir, entry] of testTerminals) if (entry.terminal === closed) testTerminals.delete(dir);
     }),
-    new vscode.Disposable(() => { for (const term of terminals.values()) term.dispose(); terminals.clear(); }),
+    new vscode.Disposable(() => {
+      for (const term of terminals.values()) term.dispose();
+      for (const entry of testTerminals.values()) entry.terminal.dispose();
+      terminals.clear();
+      testTerminals.clear();
+    }),
   );
   let entries: Tp[] = [];
   let course: CourseEntry[] | undefined;
@@ -150,6 +157,35 @@ export async function activate(context: vscode.ExtensionContext) {
     }
     terminal.show(true);
   }
+  function showTestTerminal(record: Started, title: string, text: string) {
+    let entry = testTerminals.get(record.directory);
+    if (!entry) {
+      const writeEmitter = new vscode.EventEmitter<string>();
+      let opened = false;
+      let pending = '';
+      const pty: vscode.Pseudoterminal = {
+        onDidWrite: writeEmitter.event,
+        open: () => { opened = true; if (pending) writeEmitter.fire(pending); },
+        close: () => { writeEmitter.dispose(); },
+      };
+      const parent = terminals.get(record.directory);
+      const terminal = vscode.window.createTerminal({
+        name: `Tests · ${title}`,
+        pty,
+        location: parent ? { parentTerminal: parent } : undefined,
+      });
+      entry = {
+        terminal,
+        write: (content: string) => {
+          pending = `\x1b[2J\x1b[3J\x1b[H${content}`;
+          if (opened) writeEmitter.fire(pending);
+        },
+      };
+      testTerminals.set(record.directory, entry);
+    }
+    entry.write(text);
+    entry.terminal.show(true);
+  }
   async function openSkeleton(record: Started) {
     const uri = vscode.Uri.file(path.join(record.directory, record.tp.tp.ouvrir));
     await vscode.window.showTextDocument(uri, { viewColumn: vscode.ViewColumn.One, preview: false });
@@ -202,6 +238,8 @@ export async function activate(context: vscode.ExtensionContext) {
     previews.close(record.directory);
     terminals.get(record.directory)?.dispose();
     terminals.delete(record.directory);
+    testTerminals.get(record.directory)?.terminal.dispose();
+    testTerminals.delete(record.directory);
     const prefix = record.directory.endsWith(path.sep) ? record.directory : record.directory + path.sep;
     const tabsToClose = vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab =>
       !tab.isDirty && tab.input instanceof vscode.TabInputText && (tab.input.uri.fsPath === record!.directory || tab.input.uri.fsPath.startsWith(prefix)),
@@ -314,17 +352,17 @@ export async function activate(context: vscode.ExtensionContext) {
     started = await listStarted(root());
     updateViews();
 
+    showTestTerminal(record, title, formatTestTerminal(title, summary));
     output.appendLine(`\n=== Tests : ${title} ===`);
     if (summary.error && !summary.total) {
       output.appendLine(summary.error);
-      const choice = await vscode.window.showErrorMessage(`${title} : échec des tests.`, 'Détails');
-      if (choice === 'Détails') output.show(true);
+      void vscode.window.showErrorMessage(`${title} : échec des tests.`);
     } else {
       for (const r of summary.results) output.appendLine(`${r.ok ? '✓' : '✗'} ${r.name}${r.detail ? ` : ${r.detail}` : ''}`);
       const pct = formatScore(summary);
       const msg = `${title} : ${summary.passed}/${summary.total} tests réussis (${pct}).`;
       const show = summary.passed === summary.total ? vscode.window.showInformationMessage : vscode.window.showWarningMessage;
-      void show(msg, 'Détails').then(choice => { if (choice === 'Détails') output.show(true); });
+      void show(msg);
     }
     return summary;
   }
