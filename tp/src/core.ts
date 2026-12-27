@@ -160,6 +160,16 @@ export function formatScore(summary: TestSummary | undefined): string | undefine
   return summary.error ? 'Erreur' : undefined;
 }
 
+export function terminalHint(tp: Pick<Tp, 'langages' | 'tp'>): string | undefined {
+  if (tp.tp.ouvrir.endsWith('.c') || tp.langages.includes('C')) {
+    return 'Compiler et exécuter : make && ./main.exe  (ou make safe)\r\n';
+  }
+  if (tp.tp.ouvrir.endsWith('.ml') || tp.langages.includes('OCaml')) {
+    return `Tester dans utop : utop  puis  #use "${tp.tp.ouvrir}";;\r\n`;
+  }
+  return undefined;
+}
+
 export function tpPriority(id: string, opened: ReadonlySet<string>, recent: readonly string[], started: ReadonlySet<string>): number {
   const index = recent.indexOf(id);
   if (opened.has(id)) return index < 0 ? recent.length : index;

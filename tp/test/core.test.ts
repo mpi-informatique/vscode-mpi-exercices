@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, writeFile, rm, readdir } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { zipSync, strToU8 } from 'fflate';
-import { parseCatalogue, parseCourse, canCorrect, contestLabel, displayTitle, facetValues, formatCourseTpTitle, formatFilters, formatScore, parseTestOutput, searchTp, safePath, resourceUrl } from '../src/core';
+import { parseCatalogue, parseCourse, canCorrect, contestLabel, displayTitle, facetValues, formatCourseTpTitle, formatFilters, formatScore, parseTestOutput, searchTp, safePath, resourceUrl, terminalHint } from '../src/core';
 import { defaultCMakefile, ensureTests, install, listStarted, removeStarted, saveTestSummary, unzip } from '../src/storage';
 import { runTpTests } from '../src/runner';
 const tp = parseCatalogue(JSON.stringify([{ type: 'tp', id: 'tp-test', titre: 'Équivalence des automates', fichier: 'langages/tp-test.typ', chapitres: ['automates-finis'], langages: ['OCaml'], niveaux: ['MPI'], algorithmes: [], structures: [], difficulte: 2, concours: { nom: 'CCINP', filiere: 'MPI', oral: true }, pdfs: { enonce: 'pdf/enonce.pdf', corrige: 'pdf/corrige.pdf' }, tp: { ouvrir: 'main.ml', fichiers: [{ url: 'main.ml', chemin: 'main.ml' }, { url: 'data.zip', chemin: 'data.zip', extraire: 'donnees' }], corrige: [] } }]))[0];
@@ -112,6 +112,8 @@ test('exécution unifiée des tests C et OCaml, isolation des échecs et persist
   ]);
   assert.equal(formatScore({ passed: 2, total: 3, results: [] }), '67 %');
   assert.equal(formatScore({ passed: 0, total: 0, results: [], error: 'syntax' }), 'Erreur');
+  assert.match(terminalHint(tp) ?? '', /utop.*#use "main\.ml";;/);
+  assert.match(terminalHint({ langages: ['C'], tp: { ouvrir: 'a.c', fichiers: [], corrige: [] } }) ?? '', /make && \.\/main\.exe/);
 
   const root = await mkdtemp(path.join(tmpdir(), 'tp-runner-'));
   try {

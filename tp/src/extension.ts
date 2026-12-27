@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import {
   parseCatalogue, parseCourse, canCorrect, contestLabel, displayTitle, facetValues,
-  facets, formatCourseTpTitle, formatFilters, formatScore, hasActiveFilters, labels, matchesTp, searchTp,
+  facets, formatCourseTpTitle, formatFilters, formatScore, hasActiveFilters, labels, matchesTp, searchTp, terminalHint,
   type Tp, type CourseEntry, type Filters, type TestSummary,
 } from './core';
 import { download, install, listStarted, correctedCode, ensureTests, removeStarted, saveTestSummary, type Started } from './storage';
@@ -16,8 +16,15 @@ interface Item extends vscode.TreeItem { tp?: Tp; record?: Started }
 export async function activate(context: vscode.ExtensionContext) {
   const output = vscode.window.createOutputChannel('TP MPI');
   const previews = new Previews(context);
+  const terminals = new Map<string, vscode.Terminal>();
   const change = new vscode.EventEmitter<void>();
-  context.subscriptions.push(output, previews, change);
+  context.subscriptions.push(
+    output, previews, change,
+    vscode.window.onDidCloseTerminal(closed => {
+      for (const [dir, term] of terminals) if (term === closed) terminals.delete(dir);
+    }),
+    new vscode.Disposable(() => { for (const term of terminals.values()) term.dispose(); terminals.clear(); }),
+  );
   let entries: Tp[] = [];
   let course: CourseEntry[] | undefined;
   let started: Started[] = [];
@@ -131,6 +138,18 @@ export async function activate(context: vscode.ExtensionContext) {
     })().finally(() => { loading = undefined; });
     return loading;
   }
+  function openTerminal(record: Started, tp: Tp) {
+    let terminal = terminals.get(record.directory);
+    if (!terminal) {
+      terminal = vscode.window.createTerminal({
+        name: displayTitle(tp, course),
+        cwd: record.directory,
+        message: terminalHint(tp),
+      });
+      terminals.set(record.directory, terminal);
+    }
+    terminal.show(true);
+  }
   async function openSkeleton(record: Started) {
     const uri = vscode.Uri.file(path.join(record.directory, record.tp.tp.ouvrir));
     await vscode.window.showTextDocument(uri, { viewColumn: vscode.ViewColumn.One, preview: false });
@@ -152,6 +171,7 @@ export async function activate(context: vscode.ExtensionContext) {
     started = await listStarted(root()); active = record; trackRecent(id); updateViews();
     await openSkeleton(record);
     previews.open(record, { ...tp, titre: displayTitle(tp, course) }, () => permitted(current(id) ?? tp), site(), () => openSkeleton(record!));
+    openTerminal(record, tp);
   }
   async function remove(target?: string | Item) {
     await loading;
@@ -180,6 +200,8 @@ export async function activate(context: vscode.ExtensionContext) {
     );
     if (answer !== 'Supprimer') return false;
     previews.close(record.directory);
+    terminals.get(record.directory)?.dispose();
+    terminals.delete(record.directory);
     const prefix = record.directory.endsWith(path.sep) ? record.directory : record.directory + path.sep;
     const tabsToClose = vscode.window.tabGroups.all.flatMap(group => group.tabs).filter(tab =>
       !tab.isDirty && tab.input instanceof vscode.TabInputText && (tab.input.uri.fsPath === record!.directory || tab.input.uri.fsPath.startsWith(prefix)),
