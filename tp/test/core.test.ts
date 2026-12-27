@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { zipSync, strToU8 } from 'fflate';
 import { parseCatalogue, parseCourse, canCorrect, contestLabel, displayTitle, facetValues, formatCourseTpTitle, formatFilters, searchTp, safePath, resourceUrl } from '../src/core';
-import { install, listStarted, removeStarted, unzip } from '../src/storage';
+import { defaultCMakefile, install, listStarted, removeStarted, unzip } from '../src/storage';
 const tp = parseCatalogue(JSON.stringify([{ type: 'tp', id: 'tp-test', titre: 'Équivalence des automates', fichier: 'langages/tp-test.typ', chapitres: ['automates-finis'], langages: ['OCaml'], niveaux: ['MPI'], algorithmes: [], structures: [], difficulte: 2, concours: { nom: 'CCINP', filiere: 'MPI', oral: true }, pdfs: { enonce: 'pdf/enonce.pdf', corrige: 'pdf/corrige.pdf' }, tp: { ouvrir: 'main.ml', fichiers: [{ url: 'main.ml', chemin: 'main.ml' }, { url: 'data.zip', chemin: 'data.zip', extraire: 'donnees' }], corrige: [] } }]))[0];
 
 test('menu : rubrique TP, sous-rubriques, liens et publication des corrigés', () => {
@@ -56,12 +56,27 @@ test('installation atomique, extraction ZIP et reprise sans téléchargement ni 
   try {
     const record = await install(tp, root, 'https://mpi.test/', fetchFile);
     assert.equal(await readFile(path.join(record.directory, 'donnees/graphe.txt'), 'utf8'), '0 1');
+    assert(!(await readdir(record.directory)).includes('Makefile'));
     await writeFile(path.join(record.directory, 'main.ml'), 'let travail = 42');
     const count = requests;
     await install(tp, root, 'https://mpi.test/', fetchFile);
     assert.equal(requests, count);
     assert.equal(await readFile(path.join(record.directory, 'main.ml'), 'utf8'), 'let travail = 42');
     assert.equal((await listStarted(root)).length, 1);
+  } finally { await rm(root, { recursive: true, force: true }); }
+});
+
+test('Makefile CCINP ajouté automatiquement pour les TP C sans Makefile', async () => {
+  const root = await mkdtemp(path.join(tmpdir(), 'tp-unit-'));
+  const tpC = parseCatalogue(JSON.stringify([{ ...tp, type: 'tp', id: 'tp-c', langages: ['C'], tp: { ouvrir: 'main.c', fichiers: [{ url: 'main.c', chemin: 'main.c' }], corrige: [] } }]))[0];
+  const tpCustom = parseCatalogue(JSON.stringify([{ ...tp, type: 'tp', id: 'tp-custom', langages: ['C'], tp: { ouvrir: 'main.c', fichiers: [{ url: 'main.c', chemin: 'main.c' }, { url: 'Makefile', chemin: 'Makefile' }], corrige: [] } }]))[0];
+  const resources: Record<string, Uint8Array> = { 'enonce.pdf': strToU8('%PDF-1.4'), 'main.c': strToU8('int main(void) { return 0; }\n'), Makefile: strToU8('custom:\n\t@true\n') };
+  const fetchFile = async (url: string) => resources[url.split('/').pop()!]!;
+  try {
+    const r1 = await install(tpC, root, 'https://mpi.test/', fetchFile);
+    assert.equal(await readFile(path.join(r1.directory, 'Makefile'), 'utf8'), defaultCMakefile);
+    const r2 = await install(tpCustom, root, 'https://mpi.test/', fetchFile);
+    assert.equal(await readFile(path.join(r2.directory, 'Makefile'), 'utf8'), 'custom:\n\t@true\n');
   } finally { await rm(root, { recursive: true, force: true }); }
 });
 

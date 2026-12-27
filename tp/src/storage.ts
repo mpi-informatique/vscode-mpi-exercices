@@ -4,6 +4,11 @@ import { unzipSync } from 'fflate';
 import { safePath, resourceUrl, parseCatalogue, type Tp, type FileResource } from './core';
 
 export const limit = 100 * 1024 * 1024;
+export const defaultCMakefile =
+  'main: *.c\n\tgcc -o main.exe -Wall *.c -lm\n\n'
+  + 'safe: *.c\n\tgcc -o main.exe -g -Wall -Wextra -fsanitize=address *.c -lm\n\n'
+  + 'full: *.c\n\tgcc -o main.exe -g -Wall -Wextra -std=c99 -pedantic -Wvla -fsanitize=address,undefined *.c -lm\n\n'
+  + 'clean:\n\trm -f *.o *.exe\n';
 export async function download(url: string): Promise<Uint8Array> {
   const response = await fetch(url, { signal: AbortSignal.timeout(60000) });
   if (!response.ok) throw new Error(`Téléchargement impossible (${response.status}) : ${url}`);
@@ -83,6 +88,9 @@ export async function install(tp: Tp, root: string, site: string, fetchFile = do
       const bytes = await fetchFile(resourceUrl(file.url, site));
       await save(file.chemin, bytes);
       if (file.extraire) for (const [name, data] of Object.entries(unzip(bytes))) await save(`${file.extraire}/${name}`, data);
+    }
+    if ((tp.langages.includes('C') || [...used].some(name => name.endsWith('.c'))) && !used.has('Makefile') && !used.has('makefile')) {
+      await save('Makefile', Buffer.from(defaultCMakefile, 'utf8'));
     }
     await writeFile(path.join(temporary, '.mpi-tp.json'), JSON.stringify([{ ...tp, type: 'tp' }]));
     // Ne jamais remplacer un dossier créé pendant le téléchargement.
