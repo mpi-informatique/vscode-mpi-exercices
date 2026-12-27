@@ -28,14 +28,15 @@ export async function activate(context: vscode.ExtensionContext) {
         if (uri.scheme !== 'mpi-tp') return undefined;
         const id = uri.path.replace(/^\/+/, '');
         const record = started.find(item => item.tp.id === id);
-        if (!record) return undefined;
-        const summary = record.testSummary;
-        if (!summary) return { color: new vscode.ThemeColor('charts.blue') };
-        if (summary.error && !summary.total) return { color: new vscode.ThemeColor('testing.iconFailed'), badge: '!', tooltip: 'Erreur lors des tests' };
-        if (summary.total > 0 && summary.passed === summary.total) return { color: new vscode.ThemeColor('testing.iconPassed'), badge: '✓', tooltip: 'Tous les tests réussis' };
-        if (summary.total > 0 && summary.passed === 0) return { color: new vscode.ThemeColor('testing.iconFailed'), badge: '✗', tooltip: 'Aucun test réussi' };
-        if (summary.total > 0) return { color: new vscode.ThemeColor('list.warningForeground'), tooltip: `${summary.passed}/${summary.total} tests réussis` };
-        return { color: new vscode.ThemeColor('charts.blue') };
+        const summary = record?.testSummary;
+        if (summary) {
+          if (summary.error && !summary.total) return { color: new vscode.ThemeColor('testing.iconFailed'), tooltip: 'Erreur lors des tests' };
+          if (summary.total > 0 && summary.passed === summary.total) return { color: new vscode.ThemeColor('testing.iconPassed'), tooltip: 'Tous les tests réussis' };
+          if (summary.total > 0 && summary.passed === 0) return { color: new vscode.ThemeColor('testing.iconFailed'), tooltip: 'Aucun test réussi' };
+          if (summary.total > 0) return { color: new vscode.ThemeColor('list.warningForeground'), tooltip: `${summary.passed}/${summary.total} tests réussis` };
+        }
+        if (id === latestCourseId()) return { color: new vscode.ThemeColor('charts.blue'), tooltip: 'Dernier TP du cours' };
+        return undefined;
       },
     }),
     vscode.window.onDidCloseTerminal(closed => {
@@ -85,34 +86,30 @@ export async function activate(context: vscode.ExtensionContext) {
     return [header, ...summary.results.map(r => `${r.ok ? '✓' : '✗'} ${r.name}${r.detail ? ` : ${r.detail}` : ''}`)].join('\n');
   };
   const tpTests = (tp: Tp, record?: Started) => (current(tp.id)?.tp.tests ?? tp.tp.tests ?? record?.tp.tp.tests);
-  const languageColor = (tp: Tp): vscode.ThemeColor | undefined => {
-    if (tp.langages.includes('C')) return new vscode.ThemeColor('charts.blue');
-    if (tp.langages.includes('OCaml')) return new vscode.ThemeColor('charts.orange');
-    if (tp.langages.includes('Python')) return new vscode.ThemeColor('charts.green');
-    if (tp.langages.includes('SQL')) return new vscode.ThemeColor('charts.purple');
-    return undefined;
-  };
+  const courseList = () => (course ?? []).map((entry, index) => ({ entry, index, tp: entries.find(tp => tp.id === entry.id) }));
+  const latestCourseId = () => courseList().filter(({ tp }) => tp).at(-1)?.tp?.id;
   const tpIcon = (tp: Tp, record?: Started): vscode.ThemeIcon => {
     const summary = record?.testSummary;
     if (summary) {
       if (summary.error && !summary.total) return new vscode.ThemeIcon('error', new vscode.ThemeColor('testing.iconFailed'));
-      if (summary.total > 0 && summary.passed === summary.total) return new vscode.ThemeIcon('pass', new vscode.ThemeColor('testing.iconPassed'));
+      if (summary.total > 0 && summary.passed === summary.total) return new vscode.ThemeIcon('edit', new vscode.ThemeColor('testing.iconPassed'));
       if (summary.total > 0 && summary.passed === 0) return new vscode.ThemeIcon('error', new vscode.ThemeColor('testing.iconFailed'));
-      if (summary.total > 0) return new vscode.ThemeIcon('warning', new vscode.ThemeColor('list.warningForeground'));
+      if (summary.total > 0) return new vscode.ThemeIcon('edit', new vscode.ThemeColor('list.warningForeground'));
     }
-    if (record) return new vscode.ThemeIcon('edit', new vscode.ThemeColor('charts.blue'));
-    return new vscode.ThemeIcon(tp.concours ? 'mortar-board' : 'file-code', languageColor(tp));
+    const isLatest = tp.id === latestCourseId();
+    if (record) return new vscode.ThemeIcon('edit', isLatest ? new vscode.ThemeColor('charts.blue') : undefined);
+    return isLatest ? new vscode.ThemeIcon('star-full', new vscode.ThemeColor('charts.blue')) : new vscode.ThemeIcon('file-code');
   };
   const asItem = (tp: Tp, record?: Started): Item => {
     const title = displayTitle(tp, course);
     const testable = Boolean(tpTests(tp, record)?.length);
-    return { label: shortenTitle(title), description: itemDescription(tp, record), tooltip: [title, contestLabel(tp.concours), testTooltip(record?.testSummary), ...tp.chapitres, record?.directory].filter(Boolean).join('\n'),
+    const isLatest = tp.id === latestCourseId();
+    return { label: shortenTitle(title), description: itemDescription(tp, record), tooltip: [title, isLatest && 'Dernier TP du cours', contestLabel(tp.concours), testTooltip(record?.testSummary), ...tp.chapitres, record?.directory].filter(Boolean).join('\n'),
       id: tp.id, tp, record, resourceUri: vscode.Uri.from({ scheme: 'mpi-tp', path: `/${tp.id}` }),
       contextValue: record ? (testable ? 'tpStartedTestable' : 'tpStarted') : 'tp',
       iconPath: tpIcon(tp, record),
       command: { command: 'mpiTp.open', title: 'Ouvrir le TP', arguments: [tp.id] } };
   };
-  const courseList = () => (course ?? []).map((entry, index) => ({ entry, index, tp: entries.find(tp => tp.id === entry.id) }));
   const otherList = () => {
     const courseIds = new Set((course ?? []).map(entry => entry.id));
     return entries.filter(tp => !courseIds.has(tp.id));

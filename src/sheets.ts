@@ -80,10 +80,6 @@ export function memberItem(member: SheetMember): vscode.TreeItem {
   item.id = `${member.bank.root}/${member.sheet}:${member.index}`;
   item.contextValue = 'sheetMember';
   item.resourceUri = vscode.Uri.file(path.join(member.bank.root, member.source));
-  const color = member.ex
-    ? (member.ex.difficulte <= 2 ? 'charts.green' : member.ex.difficulte === 3 ? 'charts.yellow' : 'charts.red')
-    : 'charts.blue';
-  item.iconPath = new vscode.ThemeIcon(member.ex?.concours ? 'mortar-board' : 'file-code', new vscode.ThemeColor(color));
   item.tooltip = `${member.title}\n${member.source}`;
   item.command = { command: 'mpiExercices.source', title: 'Ouvrir l’exercice', arguments: [member] };
   return item;

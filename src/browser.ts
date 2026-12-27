@@ -75,7 +75,7 @@ export class Browser implements vscode.TreeDataProvider<BrowserNode>, vscode.Dis
       const item = new vscode.TreeItem(shortenTitle(node.title, 34), this.searching ? vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.Collapsed);
       item.id = `${this.category}:${node.folder}`;
       item.resourceUri = vscode.Uri.file(node.folder);
-      item.iconPath = new vscode.ThemeIcon('folder', new vscode.ThemeColor('charts.blue'));
+      item.iconPath = new vscode.ThemeIcon('folder');
       item.contextValue = 'sourceFolder'; return item;
     }
     if ('sheet' in node) return memberItem(node);
@@ -85,31 +85,11 @@ export class Browser implements vscode.TreeDataProvider<BrowserNode>, vscode.Dis
     item.id = `${bank.root}/${source}`;
     item.contextValue = ex ? 'exercice' : 'typstSource';
     item.resourceUri = vscode.Uri.file(path.join(bank.root, source));
-    item.iconPath = sourceIcon(ex, node.documentType);
+    if (!ex) item.iconPath = new vscode.ThemeIcon('file-code');
     item.description = ex ? [ex.concours?.nom, `${ex.difficulte}/5`, duration(ex), ex.langages.join(', ')].filter(Boolean).join(' · ') : [node.documentType && typeLabel(node.documentType), this.flat && path.dirname(source)].filter(Boolean).join(' · ');
     item.tooltip = ex ? [ex.titre, source, ex.chapitres.join(', '), ex.niveaux.join(', ')].join('\n') : [fullTitle, source].join('\n');
     item.command = { command: 'mpiExercices.source', title: 'Afficher le fichier', arguments: [node] }; return item;
   }
   toggle(): void { this.flat = !this.flat; void this.state.update(`flat.${this.category}`, this.flat); this.changed.fire(); }
   dispose(): void { this.changed.dispose(); }
-}
-
-export function sourceIcon(ex?: Exercise, documentType?: string): vscode.ThemeIcon {
-  if (ex) {
-    const icon = documentType === 'tp' ? 'beaker' : ex.concours ? 'mortar-board' : 'file-code';
-    const color = ex.difficulte <= 2 ? 'charts.green' : ex.difficulte === 3 ? 'charts.yellow' : ex.difficulte >= 4 ? 'charts.red' : 'charts.blue';
-    return new vscode.ThemeIcon(icon, new vscode.ThemeColor(color));
-  }
-  switch (documentType) {
-    case 'cours': return new vscode.ThemeIcon('book', new vscode.ThemeColor('charts.blue'));
-    case 'td': return new vscode.ThemeIcon('note', new vscode.ThemeColor('charts.green'));
-    case 'tp': return new vscode.ThemeIcon('beaker', new vscode.ThemeColor('charts.orange'));
-    case 'ds':
-    case 'dm':
-    case 'colle':
-    case 'concours': return new vscode.ThemeIcon('mortar-board', new vscode.ThemeColor('charts.purple'));
-    case 'copie':
-    case 'bilan': return new vscode.ThemeIcon('checklist', new vscode.ThemeColor('charts.yellow'));
-    default: return new vscode.ThemeIcon('file-code', new vscode.ThemeColor('charts.blue'));
-  }
 }

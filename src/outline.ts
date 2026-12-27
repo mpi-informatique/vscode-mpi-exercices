@@ -54,13 +54,7 @@ export class CurrentFile implements vscode.TreeDataProvider<Node>, vscode.Dispos
     const label = shortenTitle(node.title, 40);
     const item = new vscode.TreeItem(label, node.children ? node.collapsed ? vscode.TreeItemCollapsibleState.Collapsed : vscode.TreeItemCollapsibleState.Expanded : vscode.TreeItemCollapsibleState.None);
     item.id = `${this.current?.uri.toString()}:${node.line ?? 'metadata'}:${node.icon}`;
-    const icon = node.icon ?? 'symbol-property';
-    const iconColor = icon === 'file-code' ? 'charts.blue'
-      : icon === 'tag' ? 'charts.purple'
-      : icon === 'list-ordered' ? 'charts.green'
-      : icon === 'symbol-namespace' ? 'charts.orange'
-      : 'charts.yellow';
-    item.iconPath = new vscode.ThemeIcon(icon, new vscode.ThemeColor(iconColor));
+    item.iconPath = new vscode.ThemeIcon(node.icon ?? 'symbol-property');
     if (label !== node.title) item.tooltip = node.title;
     if (node.icon === 'file-code') item.resourceUri = node.uri;
     if (node.uri) item.command = { command: 'mpiExercices.reveal', title: 'Afficher dans la source', arguments: [node.uri, node.line] };
