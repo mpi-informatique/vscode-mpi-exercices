@@ -45,6 +45,16 @@ async function resolveMpiArgs(cwd: string): Promise<string[]> {
   return dir ? ['-I', dir, 'mpi.cma'] : [];
 }
 
+export async function hasMpiLib(cwd: string): Promise<boolean> {
+  return (await resolveMpiArgs(cwd)).length > 0;
+}
+
+export async function hasOpam(cwd: string): Promise<boolean> {
+  const opam = findTool('opam', ['/opt/mpi-environnement/bin/opam', '/opt/homebrew/bin/opam', '/usr/local/bin/opam', '/usr/bin/opam']);
+  const res = await execCommand(opam, ['--version'], cwd, 3000);
+  return res.code === 0;
+}
+
 function cleanPaths(text: string, directory: string): string {
   const prefix = directory.endsWith(path.sep) ? directory : directory + path.sep;
   return text

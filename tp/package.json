@@ -85,6 +85,10 @@
         "title": "MPI : ouvrir le code corrigé du TP"
       },
       {
+        "command": "mpiTp.installMpiLib",
+        "title": "MPI : installer la bibliothèque OCaml mpi-informatique"
+      },
+      {
         "command": "mpiTp.test",
         "title": "MPI : tester le TP",
         "icon": "$(beaker)"

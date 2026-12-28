@@ -3,11 +3,11 @@ import * as path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import {
   parseCatalogue, parseCatalogChapters, parseCourse, parsePublishedIds, canCorrect, contestLabel, displayTitle, facetValues,
-  facets, formatCourseTpTitle, formatFilters, formatScore, formatTestTerminal, hasActiveFilters, isTpFeasible, labels, matchesTp, searchTp, seenChapters, shortenTitle, terminalHint,
+  facets, formatCourseTpTitle, formatFilters, formatScore, formatTestTerminal, hasActiveFilters, isTpFeasible, labels, matchesTp, searchTp, seenChapters, shortenTitle, terminalHint, usesMpiLib,
   type Tp, type CourseEntry, type Filters, type TestSummary,
 } from './core';
 import { download, install, listStarted, correctedCode, ensureTests, removeStarted, saveTestSummary, type Started } from './storage';
-import { runTpTests } from './runner';
+import { hasMpiLib, hasOpam, runTpTests } from './runner';
 import { Previews } from './preview';
 
 type Section = 'started' | 'course' | 'all';
@@ -18,6 +18,7 @@ export async function activate(context: vscode.ExtensionContext) {
   const previews = new Previews(context);
   const terminals = new Map<string, vscode.Terminal>();
   const testTerminals = new Map<string, { terminal: vscode.Terminal; write: (text: string) => void }>();
+  const mpiLibPrompted = new Set<string>();
   const change = new vscode.EventEmitter<void>();
   const decorationsChanged = new vscode.EventEmitter<vscode.Uri | vscode.Uri[] | undefined>();
   context.subscriptions.push(
@@ -251,6 +252,27 @@ export async function activate(context: vscode.ExtensionContext) {
     entry.write(text);
     entry.terminal.show(true);
   }
+  function installMpiLib(cwd: string) {
+    const terminal = vscode.window.createTerminal({ name: 'Installation mpi-informatique', cwd });
+    terminal.show(false);
+    terminal.sendText("opam pin add mpi-informatique 'git+https://github.com/mpi-informatique/lib.git#main' -y && opam install ocamlfind -y", true);
+  }
+  async function promptMpiLibIfNeeded(record: Started, force = false) {
+    if (!force && mpiLibPrompted.has(record.tp.id)) return;
+    mpiLibPrompted.add(record.tp.id);
+    if (await hasMpiLib(record.directory)) return;
+    if (await hasOpam(record.directory)) {
+      const choice = await vscode.window.showWarningMessage(
+        'La bibliothèque OCaml « mpi-informatique » est requise pour ce TP.',
+        'Installer via opam',
+      );
+      if (choice === 'Installer via opam') installMpiLib(record.directory);
+    } else {
+      void vscode.window.showWarningMessage(
+        "La bibliothèque OCaml « mpi-informatique » est requise pour ce TP. Installez opam puis exécutez : opam pin add mpi-informatique 'git+https://github.com/mpi-informatique/lib.git#main'",
+      );
+    }
+  }
   async function openSkeleton(record: Started) {
     const uri = vscode.Uri.file(path.join(record.directory, record.tp.tp.ouvrir));
     await vscode.window.showTextDocument(uri, { viewColumn: vscode.ViewColumn.One, preview: false });
@@ -273,6 +295,11 @@ export async function activate(context: vscode.ExtensionContext) {
     await openSkeleton(record);
     previews.open(record, { ...tp, titre: displayTitle(tp, course) }, () => permitted(current(id) ?? tp), site(), () => openSkeleton(record!));
     openTerminal(record, tp);
+    if (record.tp.tp.ouvrir.endsWith('.ml')) {
+      void readFile(path.join(record.directory, record.tp.tp.ouvrir), 'utf8')
+        .then(code => { if (usesMpiLib(code)) return promptMpiLibIfNeeded(record!); })
+        .catch(() => undefined);
+    }
   }
   async function remove(target?: string | Item) {
     await loading;
@@ -428,6 +455,9 @@ export async function activate(context: vscode.ExtensionContext) {
     updateViews();
 
     showTestTerminal(record, title, formatTestTerminal(title, summary));
+    if (summary.error?.includes('Unbound module Mpi')) {
+      void promptMpiLibIfNeeded(record, true);
+    }
     output.appendLine(`\n=== Tests : ${title} ===`);
     if (summary.warnings) output.appendLine(summary.warnings);
     if (summary.error && !summary.total) {
@@ -449,6 +479,7 @@ export async function activate(context: vscode.ExtensionContext) {
   register('showAllTps', () => { onlySeen = false; updateViews(); });
   register('showSeenOnly', () => { onlySeen = true; updateViews(); });
   register('toggleSeen', () => { onlySeen = !onlySeen; updateViews(); });
+  register('installMpiLib', () => installMpiLib(active?.directory ?? root()));
   register('correction', async () => {
     if (!active) throw new Error('Ouvrir un TP au préalable.');
     const tp = current(active.tp.id)!;

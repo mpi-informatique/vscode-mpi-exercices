@@ -173,6 +173,10 @@ export function terminalHint(tp: Pick<Tp, 'langages' | 'tp'>): string | undefine
   return lines.length ? lines.join('\r\n') + '\r\n' : undefined;
 }
 
+export function usesMpiLib(code: string): boolean {
+  return /#require\s+"mpi-informatique"|\bMpi\./.test(code);
+}
+
 export function shortenTitle(title: string, max = 34): string {
   const clean = title.trim().replace(/\s+/g, ' ');
   if (clean.length <= max) return clean;
