@@ -1,6 +1,6 @@
 # TP MPI
 
-Extension VS Code pour ouvrir, coder et tester les TP d'informatique MPI (en local ou dans Codespaces).
+Extension VS Code pour utiliser les TP d'informatique MPI de https://mpi-informatique.github.io/exercices.
 
 ## Fonctionnalités
 

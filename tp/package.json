@@ -2,7 +2,7 @@
   "name": "vscode-mpi-tp",
   "displayName": "TP MPI",
   "icon": "media/tp.png",
-  "description": "Ouvrir, tester et suivre les TP d'informatique MPI.",
+  "description": "TP d'informatique en MPI pour le lycée la Martinière Monplaisir.",
   "version": "0.1.1",
   "publisher": "qfortier",
   "license": "MIT",
