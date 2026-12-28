@@ -63,4 +63,4 @@ code --install-extension vscode-mpi-tp.vsix --force
 
 Installer uniquement l’extension souhaitée. Pour une mise à jour locale, télécharger et réinstaller son nouveau VSIX.
 
-Le script `.devcontainer/install-extension.sh` de `tp-environnement` vérifie la dernière release stable à chaque connexion. Il utilise une requête conditionnelle avec l’ETag pour éviter de télécharger un fichier inchangé et conserve un VSIX validé dans le cache utilisateur. En cas d’échec du téléchargement ou de l’installation de la nouvelle version, il réinstalle la copie en cache. Une première installation nécessite une release publiée contenant `vscode-mpi-tp.vsix` et un accès réseau à GitHub. Recharger la fenêtre VS Code après une mise à jour si nécessaire.
+Dans Codespaces, `tp-environnement` installe et met à jour `qfortier.vscode-mpi-tp` automatiquement depuis le Visual Studio Marketplace via `customizations.vscode.extensions` dans `.devcontainer/devcontainer.json`.
