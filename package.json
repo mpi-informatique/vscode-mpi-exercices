@@ -3,7 +3,7 @@
   "displayName": "Exercices MPI",
   "icon": "media/mpi.png",
   "description": "Rechercher, composer et compiler les exercices et cours Typst MPI.",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "publisher": "qfortier",
   "license": "MIT",
   "engines": {
