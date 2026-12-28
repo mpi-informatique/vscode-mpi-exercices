@@ -111,22 +111,6 @@ export function displayTitle(tp: Pick<Tp, 'id' | 'titre'>, course: CourseEntry[]
   return formatCourseTpTitle(course![index].title ?? tp.titre, index + 1);
 }
 
-export function treeItemLabel(
-  tp: Pick<Tp, 'id' | 'titre' | 'langages' | 'concours'>,
-  course: CourseEntry[] | undefined,
-  summary?: TestSummary,
-): string {
-  const score = formatScore(summary);
-  const meta = [score, tp.concours?.nom, tp.langages.join(', ')].filter(Boolean);
-  const index = course?.findIndex(entry => entry.id === tp.id) ?? -1;
-  if (index >= 0) {
-    const raw = course![index].title ?? tp.titre;
-    const base = raw.replace(/^TP(?:\s+\d+)?(?:\s*[–—:-]\s*|\s+|$)/i, '').trim();
-    return [`TP ${index + 1}`, ...meta, base].filter(Boolean).join(' · ');
-  }
-  return [...meta, tp.titre].filter(Boolean).join(' · ');
-}
-
 export function contestLabel(concours: Tp['concours']): string {
   return concours ? Object.values(concours).filter(value => typeof value !== 'boolean').join(' ') : '';
 }

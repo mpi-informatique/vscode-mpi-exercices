@@ -3,7 +3,7 @@ import * as path from 'node:path';
 import { readFile } from 'node:fs/promises';
 import {
   parseCatalogue, parseCatalogChapters, parseCourse, parsePublishedIds, canCorrect, contestLabel, displayTitle, facetValues,
-  facets, formatCourseTpTitle, formatFilters, formatScore, formatTestTerminal, hasActiveFilters, isTpFeasible, labels, matchesTp, searchTp, seenChapters, shortenTitle, terminalHint, treeItemLabel,
+  facets, formatCourseTpTitle, formatFilters, formatScore, formatTestTerminal, hasActiveFilters, isTpFeasible, labels, matchesTp, searchTp, seenChapters, shortenTitle, terminalHint,
   type Tp, type CourseEntry, type Filters, type TestSummary,
 } from './core';
 import { download, install, listStarted, correctedCode, ensureTests, removeStarted, saveTestSummary, type Started } from './storage';
@@ -107,7 +107,7 @@ export async function activate(context: vscode.ExtensionContext) {
     const title = displayTitle(tp, course);
     const testable = Boolean(tpTests(tp, record)?.length);
     const isLatest = tp.id === latestCourseId();
-    return { label: treeItemLabel(tp, course, record?.testSummary), tooltip: [title, isLatest && 'Dernier TP du cours', contestLabel(tp.concours), testTooltip(record?.testSummary), ...tp.chapitres, record?.directory].filter(Boolean).join('\n'),
+    return { label: shortenTitle(title), description: itemDescription(tp, record), tooltip: [title, isLatest && 'Dernier TP du cours', contestLabel(tp.concours), testTooltip(record?.testSummary), ...tp.chapitres, record?.directory].filter(Boolean).join('\n'),
       id: tp.id, tp, record, resourceUri: vscode.Uri.from({ scheme: 'mpi-tp', path: `/${tp.id}` }),
       contextValue: record ? (testable ? 'tpStartedTestable' : 'tpStarted') : 'tp',
       iconPath: tpIcon(tp, record),
@@ -162,7 +162,7 @@ export async function activate(context: vscode.ExtensionContext) {
           .map(({ entry, index, tp }) => {
             if (tp) return asItem(tp, started.find(record => record.tp.id === tp.id));
             const full = formatCourseTpTitle(entry.title ?? entry.id, index + 1);
-            return { label: full, tooltip: full, description: 'Absent du catalogue publié', iconPath: new vscode.ThemeIcon('warning', new vscode.ThemeColor('list.warningForeground')) };
+            return { label: shortenTitle(full), tooltip: full, description: 'Absent du catalogue publié', iconPath: new vscode.ThemeIcon('warning', new vscode.ThemeColor('list.warningForeground')) };
           });
         else items = searchTp(visibleOthers(), '', startedIds, filters, course).map(tp => asItem(tp, started.find(record => record.tp.id === tp.id)));
         return items.length ? items : [{ label: section === 'started' ? 'Aucun TP commencé' : filtering ? 'Aucun TP correspondant aux filtres' : section === 'course' ? 'Aucun TP publié dans le cours' : onlySeen ? 'Aucun autre TP faisable avec les chapitres vus' : 'Aucun autre TP' }];

@@ -4,7 +4,7 @@ import { mkdtemp, mkdir, readFile, writeFile, rm, readdir } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { zipSync, strToU8 } from 'fflate';
-import { parseCatalogue, parseCatalogChapters, parseCourse, parsePublishedIds, canCorrect, contestLabel, displayTitle, facetValues, formatCourseTpTitle, formatFilters, formatScore, formatTestTerminal, isTpFeasible, parseTestOutput, searchTp, seenChapters, safePath, resourceUrl, shortenTitle, terminalHint, treeItemLabel } from '../src/core';
+import { parseCatalogue, parseCatalogChapters, parseCourse, parsePublishedIds, canCorrect, contestLabel, displayTitle, facetValues, formatCourseTpTitle, formatFilters, formatScore, formatTestTerminal, isTpFeasible, parseTestOutput, searchTp, seenChapters, safePath, resourceUrl, shortenTitle, terminalHint } from '../src/core';
 import { defaultCMakefile, ensureTests, install, listStarted, removeStarted, saveTestSummary, unzip } from '../src/storage';
 import { runTpTests } from '../src/runner';
 const tp = parseCatalogue(JSON.stringify([{ type: 'tp', id: 'tp-test', titre: 'Équivalence des automates', fichier: 'langages/tp-test.typ', chapitres: ['automates-finis'], langages: ['OCaml'], niveaux: ['MPI'], algorithmes: [], structures: [], difficulte: 2, concours: { nom: 'CCINP', filiere: 'MPI', oral: true }, pdfs: { enonce: 'pdf/enonce.pdf', corrige: 'pdf/corrige.pdf' }, tp: { ouvrir: 'main.ml', fichiers: [{ url: 'main.ml', chemin: 'main.ml' }, { url: 'data.zip', chemin: 'data.zip', extraire: 'donnees' }], corrige: [] } }]))[0];
@@ -21,16 +21,6 @@ test('menu : rubrique TP, sous-rubriques, liens et publication des corrigés', (
   assert.equal(formatCourseTpTitle('Appartenance à NP', 5), 'TP 5 – Appartenance à NP');
   assert.equal(displayTitle(tp, course), 'TP 1 – Automates');
   assert.equal(displayTitle({ id: 'tp-autre', titre: 'Autre sujet' }, course), 'Autre sujet');
-  assert.equal(treeItemLabel(tp, course), 'TP 1 · CCINP · OCaml · Automates');
-  assert.equal(treeItemLabel(tp, course, { passed: 2, total: 3, results: [] }), 'TP 1 · 67 % · CCINP · OCaml · Automates');
-  assert.equal(
-    treeItemLabel({ id: 'tp-autre', titre: 'Degré maximum accessible dans un graphe orienté', langages: ['C'], concours: { nom: 'CCINP' } }, course),
-    'CCINP · C · Degré maximum accessible dans un graphe orienté',
-  );
-  assert.equal(
-    treeItemLabel({ id: 'tp-autre', titre: 'Degré maximum accessible dans un graphe orienté', langages: ['C'], concours: { nom: 'CCINP' } }, course, { passed: 1, total: 3, results: [] }),
-    '33 % · CCINP · C · Degré maximum accessible dans un graphe orienté',
-  );
 });
 
 test('filtrage des TP faisables selon les chapitres publiés dans le cours', () => {
