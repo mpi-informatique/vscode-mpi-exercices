@@ -3,7 +3,7 @@
   "displayName": "Exercices MPI",
   "icon": "media/mpi.png",
   "description": "Rechercher, composer et compiler les ressources Typst de mpi-informatique/exercices et exercices-prive.",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "publisher": "qfortier",
   "license": "UNLICENSED",
   "engines": {
