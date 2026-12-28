@@ -157,7 +157,8 @@ test('exécution unifiée des tests C et OCaml, isolation des échecs et persist
   assert.equal(formatScore({ passed: 2, total: 3, results: [] }), '67 %');
   assert.equal(formatScore({ passed: 0, total: 0, results: [], error: 'syntax' }), 'Erreur');
   assert.match(terminalHint(tp) ?? '', /utop.*#use "main\.ml";;/);
-  assert.match(terminalHint({ langages: ['C'], tp: { ouvrir: 'a.c', fichiers: [], corrige: [] } }) ?? '', /make && \.\/main\.exe/);
+  assert.doesNotMatch(terminalHint(tp) ?? '', /Tests automatiques/);
+  assert.match(terminalHint({ langages: ['C'], tp: { ouvrir: 'a.c', fichiers: [], corrige: [], tests: [{ url: 't.c', chemin: 't.c' }] } }) ?? '', /make && \.\/main\.exe  \(ou make safe\)\r\nTests automatiques : bouton fiole/);
   assert.equal(shortenTitle('Inférence de types'), 'Inférence de types');
   assert.equal(shortenTitle('Degré maximum accessible dans un graphe orienté'), 'Degré maximum accessible…');
   assert.equal(shortenTitle('Nombre minimal d\'arcs à ajouter pour rendre un graphe fortement connexe'), 'Nombre minimal d\'arcs à ajouter…');

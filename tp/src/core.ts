@@ -161,13 +161,16 @@ export function formatScore(summary: TestSummary | undefined): string | undefine
 }
 
 export function terminalHint(tp: Pick<Tp, 'langages' | 'tp'>): string | undefined {
+  const lines: string[] = [];
   if (tp.tp.ouvrir.endsWith('.c') || tp.langages.includes('C')) {
-    return 'Compiler et exécuter : make && ./main.exe  (ou make safe)\r\n';
+    lines.push('Compiler et exécuter : make && ./main.exe  (ou make safe)');
+  } else if (tp.tp.ouvrir.endsWith('.ml') || tp.langages.includes('OCaml')) {
+    lines.push(`Tester dans utop : utop  puis  #use "${tp.tp.ouvrir}";;`);
   }
-  if (tp.tp.ouvrir.endsWith('.ml') || tp.langages.includes('OCaml')) {
-    return `Tester dans utop : utop  puis  #use "${tp.tp.ouvrir}";;\r\n`;
+  if (tp.tp.tests?.length) {
+    lines.push('Tests automatiques : bouton fiole dans TP MPI (ou palette « MPI : tester le TP »)');
   }
-  return undefined;
+  return lines.length ? lines.join('\r\n') + '\r\n' : undefined;
 }
 
 export function shortenTitle(title: string, max = 34): string {
