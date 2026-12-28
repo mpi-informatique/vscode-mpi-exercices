@@ -5,7 +5,7 @@
   "description": "Rechercher, composer et compiler les exercices et cours Typst MPI.",
   "version": "0.1.1",
   "publisher": "qfortier",
-  "license": "UNLICENSED",
+  "license": "MIT",
   "engines": {
     "vscode": "^1.100.0"
   },
@@ -741,7 +741,7 @@
     "test": "npm run check && npm run build && node --test dist/core.test.js test/release.test.mjs",
     "test:integration": "npm run build && node scripts/integration.mjs",
     "vscode:prepublish": "npm run check && npm run build",
-    "package": "vsce package --no-dependencies --skip-license --out releases/"
+    "package": "vsce package --no-dependencies --out releases/"
   },
   "dependencies": {
     "pdfjs-dist": "6.3.289",

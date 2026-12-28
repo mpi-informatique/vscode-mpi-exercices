@@ -6,7 +6,7 @@ Le dépôt contient aussi [TP MPI](tp/README.md), extension indépendante pour l
 
 ## Installation
 
-Installer le VSIX de la [dernière release](https://github.com/mpi-informatique/vscode-mpi-exercices/releases/latest/download/vscode-mpi-exercices.vsix) (**Extensions → … → Installer à partir d'un VSIX**), puis ouvrir `exercices`, `exercices-prive` ou `exercices-prive/exercices.code-workspace`.
+Rechercher **Exercices MPI** (`qfortier.vscode-mpi-exercices`) sur le [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=qfortier.vscode-mpi-exercices), ou installer le VSIX de la [dernière release](https://github.com/mpi-informatique/vscode-mpi-exercices/releases/latest/download/vscode-mpi-exercices.vsix) (**Extensions → … → Installer à partir d'un VSIX**), puis ouvrir `exercices`, `exercices-prive` ou `exercices-prive/exercices.code-workspace`.
 
 Prérequis : VS Code ≥ 1.100 et Nix (ou mode `direct` avec Python ≥ 3.11 et Typst). Tinymist est recommandé pour l'aperçu en direct.
 
@@ -56,4 +56,4 @@ Avec `../exercices` cloné à côté :
 nix develop . -c sh -c 'npm ci && npm test && npm run test:integration && npm run package'
 ```
 
-Voir aussi [scripts/README.md](scripts/README.md), [docs/publication.md](docs/publication.md) et [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Licence : `UNLICENSED`.
+Voir aussi [scripts/README.md](scripts/README.md), [docs/publication.md](docs/publication.md) et [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). Licence : MIT.

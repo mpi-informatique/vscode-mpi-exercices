@@ -66,11 +66,12 @@ jobs:
           else
             gh release create "$RELEASE_TAG" releases/vscode-mpi-exercices.vsix releases/vscode-mpi-tp.vsix --verify-tag --title "$RELEASE_TAG" --generate-notes
           fi
-      - name: Publier TP MPI sur le Visual Studio Marketplace
+      - name: Publier les deux extensions sur le Visual Studio Marketplace
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
         run: |
           if [ -n "$VSCE_PAT" ]; then
+            nix develop . -c ./node_modules/.bin/vsce publish --packagePath releases/vscode-mpi-exercices.vsix --skip-duplicate
             nix develop . -c ./tp/node_modules/.bin/vsce publish --packagePath releases/vscode-mpi-tp.vsix --skip-duplicate
           else
             echo "Secret VSCE_PAT absent : publication Marketplace ignorée."
