@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
 import { mkdtemp, mkdir, readFile, writeFile, rm, readdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import * as path from 'node:path';
 import { zipSync, strToU8 } from 'fflate';
 import { parseCatalogue, parseCatalogChapters, parseCourse, parsePublishedIds, canCorrect, contestLabel, displayTitle, facetValues, formatCourseTpTitle, formatFilters, formatScore, formatTestTerminal, isTpFeasible, parseTestOutput, searchTp, seenChapters, safePath, resourceUrl, shortenTitle, terminalHint } from '../src/core';
-import { defaultCMakefile, ensureTests, install, listStarted, removeStarted, saveTestSummary, unzip } from '../src/storage';
+import { buildCMakefile, defaultCMakefile, ensureTests, install, listStarted, removeStarted, saveTestSummary, unzip } from '../src/storage';
 import { runTpTests } from '../src/runner';
 const tp = parseCatalogue(JSON.stringify([{ type: 'tp', id: 'tp-test', titre: 'Équivalence des automates', fichier: 'langages/tp-test.typ', chapitres: ['automates-finis'], langages: ['OCaml'], niveaux: ['MPI'], algorithmes: [], structures: [], difficulte: 2, concours: { nom: 'CCINP', filiere: 'MPI', oral: true }, pdfs: { enonce: 'pdf/enonce.pdf', corrige: 'pdf/corrige.pdf' }, tp: { ouvrir: 'main.ml', fichiers: [{ url: 'main.ml', chemin: 'main.ml' }, { url: 'data.zip', chemin: 'data.zip', extraire: 'donnees' }], corrige: [] } }]))[0];
 
@@ -157,8 +158,9 @@ test('exécution unifiée des tests C et OCaml, isolation des échecs et persist
   assert.equal(formatScore({ passed: 2, total: 3, results: [] }), '67 %');
   assert.equal(formatScore({ passed: 0, total: 0, results: [], error: 'syntax' }), 'Erreur');
   assert.match(terminalHint(tp) ?? '', /utop.*#use "main\.ml";;/);
-  assert.doesNotMatch(terminalHint(tp) ?? '', /Tests automatiques/);
-  assert.match(terminalHint({ langages: ['C'], tp: { ouvrir: 'a.c', fichiers: [], corrige: [], tests: [{ url: 't.c', chemin: 't.c' }] } }) ?? '', /make && \.\/main\.exe  \(ou make safe\)\r\nTests automatiques : bouton fiole/);
+  assert.doesNotMatch(terminalHint(tp) ?? '', /fiole/i);
+  assert.match(terminalHint({ langages: ['C'], tp: { ouvrir: 'a.c', fichiers: [], corrige: [], tests: [{ url: 't.c', chemin: 't.c' }] } }) ?? '', /make && \.\/main\.exe  \(ou make safe\)\r\nTests : make test\r\n$/);
+  assert.equal(terminalHint({ langages: ['C'], tp: { ouvrir: 'a.c', fichiers: [], corrige: [] } }), 'Compiler et exécuter : make && ./main.exe  (ou make safe)\r\n');
   assert.equal(shortenTitle('Inférence de types'), 'Inférence de types');
   assert.equal(shortenTitle('Degré maximum accessible dans un graphe orienté'), 'Degré maximum accessible…');
   assert.equal(shortenTitle('Nombre minimal d\'arcs à ajouter pour rendre un graphe fortement connexe'), 'Nombre minimal d\'arcs à ajouter…');
@@ -186,6 +188,16 @@ test('exécution unifiée des tests C et OCaml, isolation des échecs et persist
     const resC: Record<string, Uint8Array> = { 'enonce.pdf': strToU8('%PDF-1.4'), 'main.c': strToU8(studentC), 'tests.c': strToU8(testsC) };
     const recC = await install(tpC, root, 'https://mpi.test/', async u => resC[u.split('/').pop()!]!);
     const filesC = await ensureTests(tpC.tp.tests!, recC.directory, 'https://mpi.test/');
+    const makefileC = await readFile(path.join(recC.directory, 'Makefile'), 'utf8');
+    assert.equal(makefileC, buildCMakefile(tpC));
+    assert.match(makefileC, /^test:/m);
+    const makeRes = spawnSync('make', ['test'], { cwd: recC.directory, encoding: 'utf8' });
+    if (!makeRes.error) {
+      assert.notEqual(makeRes.status, 0);
+      assert.match(makeRes.stdout + makeRes.stderr, /\[TEST\] PASS q1/);
+      assert.match(makeRes.stdout + makeRes.stderr, /\[TEST\] FAIL q2/);
+      assert.match(makeRes.stdout + makeRes.stderr, /\[TEST\] FAIL q3/);
+    }
     const sumC = await runTpTests(recC, filesC);
     assert.equal(sumC.total, 3);
     assert.equal(sumC.passed, 1);

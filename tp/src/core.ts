@@ -161,14 +161,14 @@ export function formatScore(summary: TestSummary | undefined): string | undefine
 }
 
 export function terminalHint(tp: Pick<Tp, 'langages' | 'tp'>): string | undefined {
+  const isC = tp.tp.ouvrir.endsWith('.c') || tp.langages.includes('C');
+  const isOcaml = tp.tp.ouvrir.endsWith('.ml') || tp.langages.includes('OCaml');
   const lines: string[] = [];
-  if (tp.tp.ouvrir.endsWith('.c') || tp.langages.includes('C')) {
+  if (isC) {
     lines.push('Compiler et exécuter : make && ./main.exe  (ou make safe)');
-  } else if (tp.tp.ouvrir.endsWith('.ml') || tp.langages.includes('OCaml')) {
+    if (tp.tp.tests?.some(file => file.chemin.endsWith('.c'))) lines.push('Tests : make test');
+  } else if (isOcaml) {
     lines.push(`Tester dans utop : utop  puis  #use "${tp.tp.ouvrir}";;`);
-  }
-  if (tp.tp.tests?.length) {
-    lines.push('Tests automatiques : bouton fiole dans TP MPI (ou palette « MPI : tester le TP »)');
   }
   return lines.length ? lines.join('\r\n') + '\r\n' : undefined;
 }

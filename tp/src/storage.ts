@@ -9,6 +9,38 @@ export const defaultCMakefile =
   + 'safe: *.c\n\tgcc -o main.exe -g -Wall -Wextra -fsanitize=address *.c -lm\n\n'
   + 'full: *.c\n\tgcc -o main.exe -g -Wall -Wextra -std=c99 -pedantic -Wvla -fsanitize=address,undefined *.c -lm\n\n'
   + 'clean:\n\trm -f *.o *.exe\n';
+
+export function buildCMakefile(tp: Pick<Tp, 'tp'>): string {
+  const testC = tp.tp.tests?.find(file => file.chemin.endsWith('.c'))?.chemin;
+  if (!testC) return defaultCMakefile;
+  const studentInclude = JSON.stringify(tp.tp.ouvrir);
+  const testInclude = JSON.stringify(`.mpi/tests/${testC}`);
+  return (
+    '.PHONY: test clean\n\n'
+    + 'main: *.c\n\tgcc -o main.exe -Wall *.c -lm\n\n'
+    + 'safe: *.c\n\tgcc -o main.exe -g -Wall -Wextra -fsanitize=address *.c -lm\n\n'
+    + 'full: *.c\n\tgcc -o main.exe -g -Wall -Wextra -std=c99 -pedantic -Wvla -fsanitize=address,undefined *.c -lm\n\n'
+    + 'test:\n'
+    + '\t@mkdir -p .mpi\n'
+    + `\t@printf '#define TP_TEST\\n#define main _tp_student_main\\n#include %s\\n#undef main\\n#include %s\\n' '${studentInclude}' '${testInclude}' > .mpi/run_tests.c\n`
+    + '\t@cc -std=c11 -Wall -Wno-unused-parameter -I . .mpi/run_tests.c -lm -o .mpi/run_tests.exe\n'
+    + '\t@names=$$(./.mpi/run_tests.exe --list 2>/dev/null || true); \\\n'
+    + '\tif [ -z "$$names" ]; then \\\n'
+    + '\t\t./.mpi/run_tests.exe; \\\n'
+    + '\telse \\\n'
+    + '\t\ti=0; fail=0; \\\n'
+    + '\t\tfor name in $$names; do \\\n'
+    + '\t\t\tif ! ./.mpi/run_tests.exe $$i; then \\\n'
+    + '\t\t\t\techo "[TEST] FAIL $$name"; \\\n'
+    + '\t\t\t\tfail=1; \\\n'
+    + '\t\t\tfi; \\\n'
+    + '\t\t\ti=$$((i + 1)); \\\n'
+    + '\t\tdone; \\\n'
+    + '\t\texit $$fail; \\\n'
+    + '\tfi\n\n'
+    + 'clean:\n\trm -f *.o *.exe .mpi/run_tests.c .mpi/run_tests.exe\n'
+  );
+}
 export async function download(url: string): Promise<Uint8Array> {
   const response = await fetch(url, { signal: AbortSignal.timeout(60000) });
   if (!response.ok) throw new Error(`Téléchargement impossible (${response.status}) : ${url}`);
@@ -109,7 +141,7 @@ export async function install(tp: Tp, root: string, site: string, fetchFile = do
       if (file.extraire) for (const [name, data] of Object.entries(unzip(bytes))) await save(`${file.extraire}/${name}`, data);
     }
     if ((tp.langages.includes('C') || [...used].some(name => name.endsWith('.c'))) && !used.has('Makefile') && !used.has('makefile')) {
-      await save('Makefile', Buffer.from(defaultCMakefile, 'utf8'));
+      await save('Makefile', Buffer.from(buildCMakefile(tp), 'utf8'));
     }
     if (tp.tp.tests?.length) {
       for (const file of tp.tp.tests) {

@@ -2,8 +2,8 @@
   "name": "vscode-mpi-tp",
   "displayName": "TP MPI",
   "icon": "media/tp.png",
-  "description": "TP d'informatique en MPI pour le lycée la Martinière Monplaisir.",
-  "version": "0.1.2",
+  "description": "TP d'informatique en MPI au lycée la Martinière Monplaisir.",
+  "version": "0.1.3",
   "publisher": "qfortier",
   "license": "MIT",
   "engines": {
