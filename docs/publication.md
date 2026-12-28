@@ -52,6 +52,8 @@ Pour reprendre une publication interrompue, utiliser **Run workflow** avec le ta
 
 ## Installation et mises à jour
 
+**TP MPI** (`qfortier.vscode-mpi-tp`) est également publiée sur le [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=qfortier.vscode-mpi-tp) (rechercher « TP MPI » dans VS Code) lorsque le secret GitHub `VSCE_PAT` est configuré.
+
 En local, télécharger le VSIX voulu et utiliser **Extensions → … → Installer à partir d’un VSIX**, ou :
 
 ```sh

@@ -15,7 +15,7 @@ Ces règles contrôlent l'interface et les téléchargements de l'extension. Un 
 
 ## Installation
 
-Télécharger [TP MPI — dernière release stable](https://github.com/mpi-informatique/vscode-mpi-exercices/releases/latest/download/vscode-mpi-tp.vsix), puis utiliser **Extensions → … → Installer à partir d’un VSIX**. Pour une mise à jour locale, télécharger à nouveau le fichier et le réinstaller. Le Codespace de `tp-environnement` vérifie automatiquement la dernière release à chaque connexion.
+Rechercher **TP MPI** (`qfortier.vscode-mpi-tp`) dans le [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=qfortier.vscode-mpi-tp), ou télécharger [TP MPI — dernière release stable](https://github.com/mpi-informatique/vscode-mpi-exercices/releases/latest/download/vscode-mpi-tp.vsix), puis utiliser **Extensions → … → Installer à partir d’un VSIX**. Pour une mise à jour locale depuis le VSIX, télécharger à nouveau le fichier et le réinstaller. Le Codespace de `tp-environnement` vérifie automatiquement la dernière release à chaque connexion.
 
 ## Sources et ressources communes
 

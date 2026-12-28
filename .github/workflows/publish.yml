@@ -33,7 +33,7 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           repository: mpi-informatique/exercices
-          ref: 81e4876afc5881c580ecb38c9829e9690efff59b
+          ref: ee4b5b96bc024d242d059e1cd0662147f0304d39
           path: exercices
           persist-credentials: false
       - uses: cachix/install-nix-action@13d8dd58da0234aa297dedd986986ccb8e7f3e24 # v31.11.1
@@ -65,4 +65,13 @@ jobs:
             fi
           else
             gh release create "$RELEASE_TAG" releases/vscode-mpi-exercices.vsix releases/vscode-mpi-tp.vsix --verify-tag --title "$RELEASE_TAG" --generate-notes
+          fi
+      - name: Publier TP MPI sur le Visual Studio Marketplace
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          if [ -n "$VSCE_PAT" ]; then
+            nix develop . -c ./tp/node_modules/.bin/vsce publish --packagePath releases/vscode-mpi-tp.vsix --skip-duplicate
+          else
+            echo "Secret VSCE_PAT absent : publication Marketplace ignorée."
           fi
