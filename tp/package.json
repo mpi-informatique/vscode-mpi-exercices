@@ -2,7 +2,7 @@
   "name": "vscode-mpi-tp",
   "displayName": "TP MPI",
   "icon": "media/tp.png",
-  "description": "Rechercher, télécharger et reprendre les TP MPI avec leur énoncé PDF.",
+  "description": "Ouvrir, tester et suivre les TP d'informatique MPI.",
   "version": "0.1.1",
   "publisher": "qfortier",
   "license": "MIT",
