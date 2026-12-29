@@ -3,7 +3,7 @@
   "displayName": "TP MPI",
   "icon": "media/tp.png",
   "description": "TP d'informatique en MPI au lycée la Martinière Monplaisir.",
-  "version": "0.1.4",
+  "version": "0.1.5",
   "publisher": "qfortier",
   "license": "MIT",
   "engines": {
