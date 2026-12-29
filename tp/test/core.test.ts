@@ -227,6 +227,59 @@ test('exécution unifiée des tests C et OCaml, isolation des échecs et persist
     if (!sumMl.error?.includes('introuvable')) {
       assert.equal(sumMl.total, 2);
       assert.equal(sumMl.passed, 1);
+
+      // Suite _tp_tests : Q1 réussit même si Q2 est absente, mal typée, ou si une valeur top-level échoue.
+      const tpIso = parseCatalogue(JSON.stringify([{
+        ...tp, type: 'tp', id: 'tp-ml-iso', langages: ['OCaml'],
+        tp: { ouvrir: 'main.ml', fichiers: [{ url: 'main.ml', chemin: 'main.ml' }], corrige: [], tests: [{ url: 'tests.ml', chemin: 'tests.ml' }] },
+      }]))[0];
+      const isoTests = [
+        'let _tp_run nom f =',
+        '  try f (); Printf.printf "[TEST] PASS %s\\n%!" nom; true',
+        '  with exn -> Printf.printf "[TEST] FAIL %s : %s\\n%!" nom (Printexc.to_string exn); false',
+        'let _tp_tests = [',
+        '  ("q1", fun () -> assert (q1 3 = 6));',
+        '  ("q2", fun () -> assert (q2 3 = 9));',
+        ']',
+        'let () = let ok = List.fold_left (fun acc (n, f) -> _tp_run n f && acc) true _tp_tests in if not ok then exit 1',
+      ].join('\n');
+      const resIso: Record<string, Uint8Array> = { 'enonce.pdf': strToU8('%PDF-1.4'), 'main.ml': strToU8('let q1 x = 2 * x\n'), 'tests.ml': strToU8(isoTests) };
+      const recIso = await install(tpIso, root, 'https://mpi.test/', async u => resIso[u.split('/').pop()!]!);
+      const filesIso = await ensureTests(tpIso.tp.tests!, recIso.directory, 'https://mpi.test/');
+
+      // Q2 non définie du tout
+      const missingQ2 = await runTpTests(recIso, filesIso);
+      assert.equal(missingQ2.total, 2);
+      assert.equal(missingQ2.passed, 1);
+      assert.equal(missingQ2.results[0].ok, true);
+      assert.equal(missingQ2.results[1].ok, false);
+      assert.match(missingQ2.results[1].detail ?? '', /Unbound value q2/);
+
+      // Valeur top-level failwith / assert échoué en dehors de q1
+      await writeFile(path.join(recIso.directory, 'main.ml'), 'let q1 x = 2 * x\nlet v = failwith "TODO"\nlet () = assert false\n');
+      const topExn = await runTpTests(recIso, filesIso);
+      assert.equal(topExn.total, 2);
+      assert.equal(topExn.passed, 1);
+      assert.equal(topExn.results[0].ok, true);
+      assert.equal(topExn.results[1].ok, false);
+
+      // Erreur de type dans Q2 : Q1 passe tout de même
+      await writeFile(path.join(recIso.directory, 'main.ml'), 'let q1 x = 2 * x\nlet q2 x = x + "non"\n');
+      const typeErrQ2 = await runTpTests(recIso, filesIso);
+      assert.equal(typeErrQ2.total, 2);
+      assert.equal(typeErrQ2.passed, 1);
+      assert.equal(typeErrQ2.results[0].ok, true);
+      assert.equal(typeErrQ2.results[1].ok, false);
+      assert.match(typeErrQ2.error ?? '', /type string/);
+
+      // Boucle infinie dans Q2 : Q1 passe, Q2 échoue par timeout (pas de faux 100 %)
+      await writeFile(path.join(recIso.directory, 'main.ml'), 'let q1 x = 2 * x\nlet rec q2 x = q2 x\n');
+      const loopQ2 = await runTpTests(recIso, filesIso, { timeoutMs: 800 });
+      assert.equal(loopQ2.total, 2);
+      assert.equal(loopQ2.passed, 1);
+      assert.equal(loopQ2.results[0].ok, true);
+      assert.equal(loopQ2.results[1].ok, false);
+      assert.match(loopQ2.results[1].detail ?? '', /temps dépassé/);
     }
   } finally { await rm(root, { recursive: true, force: true }); }
 });

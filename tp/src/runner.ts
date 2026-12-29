@@ -4,13 +4,14 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import * as path from 'node:path';
 import { parseTestOutput, type TestCaseResult, type TestSummary } from './core';
+import { extractOcamlDiagnostics, extractOcamlTests, formatTestCompileError, splitOcamlPhrases, type OcamlPhrase } from './ocaml';
 import type { Started } from './storage';
 
 interface ExecOutcome { code: number | null; signal: NodeJS.Signals | null; killed: boolean; stdout: string; stderr: string; error?: NodeJS.ErrnoException }
 
-function execCommand(cmd: string, args: string[], cwd: string, timeout: number): Promise<ExecOutcome> {
+function execCommand(cmd: string, args: string[], cwd: string, timeout: number, stdin?: string): Promise<ExecOutcome> {
   return new Promise(resolve => {
-    execFile(cmd, args, { cwd, timeout, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
+    const child = execFile(cmd, args, { cwd, timeout, maxBuffer: 4 * 1024 * 1024 }, (error, stdout, stderr) => {
       if (!error) {
         resolve({ code: 0, signal: null, killed: false, stdout: String(stdout), stderr: String(stderr) });
         return;
@@ -25,6 +26,7 @@ function execCommand(cmd: string, args: string[], cwd: string, timeout: number):
         error: typeof err.code === 'string' ? err : undefined,
       });
     });
+    if (stdin !== undefined) child.stdin?.end(stdin);
   });
 }
 
@@ -156,6 +158,25 @@ async function runCTests(directory: string, studentFile: string, testFile: strin
   return { passed: results.filter(r => r.ok).length, total: results.length, results, warnings };
 }
 
+const OCAML_PRELUDE = '__MPI_TP_PRELUDE__';
+const OCAML_BEGIN = '__MPI_TP_BEGIN__ ';
+const OCAML_END = '__MPI_TP_END__ ';
+
+function formatPhrases(phrases: OcamlPhrase[], filename: string): string {
+  return phrases.map(p => `# ${p.line} ${JSON.stringify(filename)}\n${p.code};;\n`).join('');
+}
+
+function escapeRegExp(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function findMarker(text: string, marker: string, from: number): { index: number; end: number } | null {
+  const re = new RegExp(`(?:^|\\r?\\n)${escapeRegExp(marker)}(?:\\r?\\n|$)`, 'g');
+  re.lastIndex = from;
+  const m = re.exec(text);
+  return m ? { index: m.index, end: m.index + m[0].length } : null;
+}
+
 async function runOcamlTests(directory: string, studentFile: string, testFile: string, work: string, options: RunOptions): Promise<TestSummary> {
   const ocaml = options.ocaml ?? findTool('ocaml', [
     '/opt/mpi-environnement/bin/ocaml',
@@ -164,23 +185,124 @@ async function runOcamlTests(directory: string, studentFile: string, testFile: s
     '/usr/local/bin/ocaml',
   ]);
   const [studentCode, testCode] = await Promise.all([readFile(studentFile, 'utf8'), readFile(testFile, 'utf8')]);
-  const runMl = path.join(work, 'run.ml');
-  await writeFile(runMl, `# 1 ${JSON.stringify(studentFile)}\n${studentCode}\n# 1 ${JSON.stringify(testFile)}\n${testCode}\n`);
   const mpiArgs = await resolveMpiArgs(directory);
-  const res = await execCommand(ocaml, [...mpiArgs, '-I', directory, runMl], directory, options.timeoutMs ?? 10000);
+  const timeout = options.timeoutMs ?? 10000;
+  const studentSplit = splitOcamlPhrases(studentCode);
+
+  // Commentaire ou chaîne non fermé : laisser OCaml signaler l'erreur directement.
+  if (studentSplit.unclosed) {
+    const runMl = path.join(work, 'run.ml');
+    await writeFile(runMl, `# 1 ${JSON.stringify(studentFile)}\n${studentCode}\n`);
+    const res = await execCommand(ocaml, [...mpiArgs, '-I', directory, runMl], directory, timeout);
+    if (res.error?.code === 'ENOENT') return { passed: 0, total: 0, results: [], error: `Interpréteur OCaml introuvable (${ocaml}).` };
+    return { passed: 0, total: 0, results: [], error: cleanPaths(res.stderr || res.stdout, directory) || 'Erreur de syntaxe OCaml.' };
+  }
+
+  const extracted = extractOcamlTests(testCode);
+  const parts = [
+    formatPhrases(studentSplit.phrases, studentFile),
+    `let () = Printf.printf "\\n${OCAML_PRELUDE}\\n%!";;\n`,
+  ];
+  if (extracted) {
+    parts.push(formatPhrases(splitOcamlPhrases(extracted.prelude).phrases, testFile));
+    for (const t of extracted.tests) {
+      const qName = JSON.stringify(t.name);
+      parts.push(
+        `let () = Printf.printf "\\n${OCAML_BEGIN}%s\\n%!" ${qName};;\n`,
+        `let () = ignore (_tp_run ${qName} (\n# ${t.line} ${JSON.stringify(testFile)}\n${t.expr}\n));;\n`,
+        `let () = Printf.printf "\\n${OCAML_END}%s\\n%!" ${qName};;\n`,
+      );
+    }
+  } else {
+    parts.push(formatPhrases(splitOcamlPhrases(testCode).phrases, testFile));
+  }
+
+  const res = await execCommand(
+    ocaml,
+    ['-noprompt', '-noinit', '-color', 'never', ...mpiArgs, '-I', directory],
+    directory,
+    timeout,
+    parts.join(''),
+  );
   if (res.error?.code === 'ENOENT') return { passed: 0, total: 0, results: [], error: `Interpréteur OCaml introuvable (${ocaml}).` };
-  const results = parseTestOutput(res.stdout);
-  const stderr = cleanPaths(res.stderr, directory) || undefined;
+
+  const stderr = cleanPaths(res.stderr, directory);
+  const preludeMark = findMarker(res.stdout, OCAML_PRELUDE, 0);
+  if (!preludeMark) {
+    if (res.killed) return { passed: 0, total: 0, results: [], error: 'Temps d’exécution dépassé (boucle infinie ?).' };
+    const diag = extractOcamlDiagnostics(cleanPaths(res.stdout, directory));
+    const err = [...diag.errors, ...diag.exceptions, stderr].filter(Boolean).join('\n');
+    return { passed: 0, total: 0, results: [], error: err || 'Erreur lors de l’exécution OCaml.' };
+  }
+
+  const studentDiag = extractOcamlDiagnostics(cleanPaths(res.stdout.slice(0, preludeMark.index), directory));
+  const testsOut = res.stdout.slice(preludeMark.end);
+
+  if (extracted) {
+    const firstBegin = findMarker(testsOut, `${OCAML_BEGIN}${extracted.tests[0].name}`, 0);
+    const preludeDiag = extractOcamlDiagnostics(cleanPaths(firstBegin ? testsOut.slice(0, firstBegin.index) : testsOut, directory));
+    const results: TestCaseResult[] = [];
+    let ranCount = 0;
+    let pos = firstBegin ? firstBegin.index : 0;
+
+    for (const t of extracted.tests) {
+      const begin = findMarker(testsOut, `${OCAML_BEGIN}${t.name}`, pos);
+      if (!begin) {
+        results.push({ name: t.name, ok: false, detail: res.killed ? 'non exécuté (temps dépassé)' : 'non exécuté' });
+        continue;
+      }
+      const end = findMarker(testsOut, `${OCAML_END}${t.name}`, begin.end);
+      if (!end) {
+        const parsed = parseTestOutput(testsOut.slice(begin.end));
+        if (parsed.length) { results.push(parsed[0]); ranCount++; }
+        else results.push({ name: t.name, ok: false, detail: res.killed ? 'temps dépassé (boucle infinie ?)' : 'interrompu' });
+        pos = testsOut.length;
+        continue;
+      }
+      const section = testsOut.slice(begin.end, end.index);
+      pos = end.end;
+      const parsed = parseTestOutput(section);
+      if (parsed.length) {
+        results.push(parsed[0]);
+        ranCount++;
+      } else {
+        results.push({ name: t.name, ok: false, detail: formatTestCompileError(cleanPaths(section, directory)) });
+      }
+    }
+
+    const compileErrors = [...studentDiag.errors, ...preludeDiag.errors];
+    const warnList = [...studentDiag.warnings, ...studentDiag.exceptions];
+    if (stderr) {
+      if (/\bError:|\bException:/m.test(stderr)) compileErrors.push(stderr);
+      else warnList.push(stderr);
+    }
+    const error = compileErrors.length ? compileErrors.join('\n') : undefined;
+    const warnings = warnList.length ? warnList.join('\n') : undefined;
+    if (ranCount === 0 && error && results.every(r => !r.ok)) {
+      return { passed: 0, total: 0, results: [], error, warnings };
+    }
+    return { passed: results.filter(r => r.ok).length, total: results.length, results, error, warnings };
+  }
+
+  const results = parseTestOutput(testsOut);
+  const testsDiag = extractOcamlDiagnostics(cleanPaths(testsOut, directory));
+  const compileErrors = [...studentDiag.errors, ...testsDiag.errors];
+  const warnList = [...studentDiag.warnings, ...studentDiag.exceptions];
+  if (stderr) {
+    if (/\bError:|\bException:/m.test(stderr)) compileErrors.push(stderr);
+    else warnList.push(stderr);
+  }
   if (results.length) {
-    const hasFatalStderr = Boolean(stderr && (res.code !== 0 && !results.some(r => !r.ok) || /\bError:|\bException:/m.test(stderr)));
+    if (res.killed) compileErrors.push('Temps d’exécution dépassé (boucle infinie ?).');
     return {
       passed: results.filter(r => r.ok).length,
       total: results.length,
       results,
-      error: hasFatalStderr ? stderr : undefined,
-      warnings: !hasFatalStderr ? stderr : undefined,
+      error: compileErrors.length ? compileErrors.join('\n') : undefined,
+      warnings: warnList.length ? warnList.join('\n') : undefined,
     };
   }
   if (res.killed) return { passed: 0, total: 0, results: [], error: 'Temps d’exécution dépassé (boucle infinie ?).' };
-  return { passed: 0, total: 0, results: [], error: stderr || cleanPaths(res.stdout, directory) || 'Erreur lors de l’exécution OCaml.' };
+  const err = [...compileErrors, ...studentDiag.exceptions, ...testsDiag.exceptions].filter(Boolean).join('\n');
+  return { passed: 0, total: 0, results: [], error: err || 'Erreur lors de l’exécution OCaml.' };
 }
