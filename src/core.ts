@@ -14,7 +14,8 @@ export function availableVariants(documentType?: string, competences = false): V
 
 export function variantLabels(documentType?: string): Record<Variant, string> {
   if (documentType === 'bilan') return { enonce: 'Bilan', corrige: '', presentation: '', competences: '' };
-  return coreVariantLabels(documentType);
+  const labels = coreVariantLabels(documentType);
+  return labels.corrige === 'Cours corrigé' ? { ...labels, corrige: 'Corrigé' } : labels;
 }
 
 export function pdfFilename(source: string, variant: Variant, documentType?: string): string {

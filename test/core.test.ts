@@ -177,7 +177,7 @@ test('cours A4 : le type implicite permet la compilation et les variantes', () =
   assert.deepEqual(identify('#show: cours.with(titre: "Déduction naturelle", competences: none)'), { kind: 'document', type: 'cours', direct: true });
   assert.deepEqual(identify('#show: feuille-competences.with(titre: "Compétences")'), { kind: 'document', type: 'competences', direct: true });
   assert.equal(sourceMetadata(text, 'cours-deduction-naturelle.typ').titre, 'Déduction naturelle');
-  assert.deepEqual(variantLabels(kind?.type), { enonce: 'Cours', corrige: 'Cours corrigé', presentation: '', competences: 'Compétences' });
+  assert.deepEqual(variantLabels(kind?.type), { enonce: 'Cours', corrige: 'Corrigé', presentation: '', competences: 'Compétences' });
   assert.deepEqual(availableVariants('cours'), ['enonce', 'corrige']);
   assert.deepEqual(availableVariants('cours', true), ['enonce', 'corrige', 'competences']);
   assert.deepEqual(availableVariants('competences'), ['enonce']);
@@ -196,7 +196,7 @@ test('cours et présentation : reconnaissance, paramètres et sorties distinctes
   const type = identify(text)!.type;
   assert.deepEqual(availableVariants(type), ['enonce', 'corrige', 'presentation']);
   assert.deepEqual(availableVariants(type, true), ['enonce', 'corrige', 'presentation', 'competences']);
-  assert.deepEqual(variantLabels(type), { enonce: 'Cours', corrige: 'Cours corrigé', presentation: 'Présentation', competences: 'Compétences' });
+  assert.deepEqual(variantLabels(type), { enonce: 'Cours', corrige: 'Corrigé', presentation: 'Présentation', competences: 'Compétences' });
   assert.deepEqual(variantLabels('td'), { enonce: 'Énoncé', corrige: 'Corrigé', presentation: '', competences: '' });
   for (const [variant, format] of [['enonce', 'cours'], ['corrige', 'cours'], ['presentation', 'presentation'], ['competences', 'competences']] as const) {
     assert.deepEqual(previewArguments('/bank', source, variant, true, type), ['--root', '/bank', '--ignore-system-fonts', '--input', `format=${format}`, '--input', `corrige=${variant === 'corrige'}`, `/bank/${source}`]);
@@ -508,7 +508,7 @@ test('lecteur : raccourcis de variantes et début/fin depuis le PDF, la barre et
       assert.equal(messages.length, count);
     }
   }
-  dispatch('message', { data: { channel: 'test', type: 'show', hasCode: true, hasScan: true, native: true, variant: 'enonce', labels: { enonce: 'Cours', corrige: 'Cours corrigé', presentation: 'Présentation' }, sessions: { enonce: 'http://localhost:123/enonce', corrige: 'http://localhost:123/corrige' }, tokens: { enonce: 'secret', corrige: 'other' } } });
+  dispatch('message', { data: { channel: 'test', type: 'show', hasCode: true, hasScan: true, native: true, variant: 'enonce', labels: { enonce: 'Cours', corrige: 'Corrigé', presentation: 'Présentation' }, sessions: { enonce: 'http://localhost:123/enonce', corrige: 'http://localhost:123/corrige' }, tokens: { enonce: 'secret', corrige: 'other' } } });
   assert.equal(elements.get('code').hidden, false, 'Le bouton de code apparaît pour les feuilles avec code');
   elements.get('code').onclick();
   assert.equal(messages.at(-1).type, 'code', 'Le bouton demande l’ouverture du code à l’extension');
